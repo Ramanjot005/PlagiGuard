@@ -76,29 +76,14 @@ Similarity detection uses **text normalization, tokenization, N-gram generation,
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/assignments` | Authenticated | List assignments (students see all; instructors see own) |
 | `POST` | `/api/assignments` | Instructor | Create new assignment (title, course, dueDate, maxMarks, minWords) |
-| `GET` | `/api/assignments/:id` | Authenticated | Fetch single assignment by MongoDB ID |
-| `PUT` | `/api/assignments/:id` | Instructor Owner | Update assignment details (only assignment creator) |
-| `DELETE` | `/api/assignments/:id`| Instructor Owner | Delete assignment (only creator, blocked if submissions exist) |
 
 ### Submissions & Similarity (`/api/submissions`)
 | Method | Endpoint | Access | Description |
 | :--- | :--- | :--- | :--- |
 | `POST` | `/api/submissions` | Student | Submit assignment text; runs automatic similarity analysis |
 | `GET` | `/api/submissions/my` | Student | Retrieve student's own submission history |
-| `GET` | `/api/submissions/:id` | Owner / Instructor | Retrieve submission details (IDOR protected) |
-| `GET` | `/api/submissions/reports` | Instructor | Retrieve submissions and pairwise comparisons for instructor |
-| `GET` | `/api/submissions/reports/pairwise` | Instructor | Retrieve scoped pairwise comparisons |
-| `GET` | `/api/submissions/assignment/:id` | Instructor Owner | Retrieve submissions for a specific assignment |
-| `PATCH`| `/api/submissions/:id/grade` | Instructor Owner | Record marks, feedback, and grading status |
-| `PATCH`| `/api/submissions/:id` | Student Owner | Update submission text before grading (re-analyzes similarity) |
 
-### Analysis Settings (`/api/settings`)
-| Method | Endpoint | Access | Description |
-| :--- | :--- | :--- | :--- |
-| `GET` | `/api/settings` | Authenticated | Get global analysis settings (N-gram size, threshold, minWords) |
-| `PUT` | `/api/settings` | Instructor | Update similarity engine configuration |
 
----
 
 ## 4. Similarity Detection Algorithm
 
@@ -157,12 +142,12 @@ npm install
 ```
 
 ### Step 2: Seed an Instructor Account
-Public registration creates student accounts for academic integrity. To provision an authorized instructor account:
+Public registration creates student accounts for academic integrity. To provision an authorized instructor account, set `TEST_INSTRUCTOR_PASSWORD` in your environment (or `backend/.env`) and run:
 ```bash
 cd backend
-node createInstructor.js
+TEST_INSTRUCTOR_PASSWORD="<your_test_instructor_password>" node createInstructor.js
 ```
-*(You can customize the email and password within your local setup as needed).*
+*(In PowerShell: `$env:TEST_INSTRUCTOR_PASSWORD="<your_test_instructor_password>"; node createInstructor.js`. The script creates or updates `testinstructor@plagiguard.local` without printing the password).*
 
 ### Step 3: Start the Backend Server
 ```bash
