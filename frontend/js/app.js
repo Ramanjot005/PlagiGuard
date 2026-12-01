@@ -793,7 +793,7 @@ window.location.href =
 
     // ---------------- SUBMISSIONS ----------------
 
-    async function saveSubmission({ assignmentId, text, filename }) {
+    async function saveSubmission({ assignmentId, text, filename, submissionId }) {
         const student = getCurrentUser();
 
         if (!student || student.role !== "student") {

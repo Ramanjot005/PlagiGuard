@@ -16,7 +16,7 @@ async function createInstructor() {
     await mongoose.connect(process.env.MONGODB_URI);
 
     const email = "testinstructor@plagiguard.local";
-    const password = "InstructorTest123!";
+    const password = "Instructor123!";
 
     const passwordHash = await bcrypt.hash(password, 12);
 
