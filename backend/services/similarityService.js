@@ -1,5 +1,13 @@
+const Assignment = require("../models/Assignment");
 const Submission = require("../models/Submission");
 const Settings = require("../models/Settings");
+const SimilarityReport = require("../models/SimilarityReport");
+const SimilarityReportPair = require("../models/SimilarityReportPair");
+
+const MAX_EMBEDDED_ALL_PAIRS = 200;
+const MAX_EMBEDDED_FLAGGED_PAIRS = 100;
+const MAX_STORED_NGRAMS = 50;
+const MAX_PAIR_DOC_NGRAMS = 100;
 
 function tokenize(text) {
     return text
@@ -180,7 +188,16 @@ async function getPairwiseComparisons(assignmentIds = null) {
     const settings = await getAnalysisSettings();
     const n = settings.ngramSize;
 
-    const query = assignmentIds && assignmentIds.length ? { assignment: { $in: assignmentIds } } : {};
+    let query = {};
+    if (Array.isArray(assignmentIds)) {
+        if (assignmentIds.length === 0) {
+            return [];
+        }
+        query = { assignment: { $in: assignmentIds } };
+    } else if (assignmentIds !== null && assignmentIds !== undefined) {
+        query = { assignment: assignmentIds };
+    }
+
     const submissions = await Submission.find(query)
         .select("_id student assignment text")
         .lean();
@@ -230,19 +247,360 @@ async function getPairwiseComparisons(assignmentIds = null) {
 }
 
 async function reanalyzeAllSubmissions() {
-    const submissions = await Submission.find({})
-        .select("_id")
-        .lean();
+    const [settings, submissions] = await Promise.all([
+        getAnalysisSettings(),
+        Submission.find({})
+            .select("_id student assignment text status")
+            .sort({ createdAt: 1, _id: 1 })
+            .lean()
+    ]);
+
+    if (submissions.length === 0) {
+        return [];
+    }
+
+    const n = settings.ngramSize;
+    const gramsList = submissions.map(sub =>
+        createNGrams(tokenize(sub.text), n)
+    );
+    const analyzedAt = new Date();
+    const nonGradedStatuses = new Set(["submitted", "flagged"]);
 
     const results = [];
+    const bulkOps = [];
 
-    for (const submission of submissions) {
-        results.push(
-            await analyzeSubmission(submission._id)
-        );
+    for (let i = 0; i < submissions.length; i++) {
+        const current = submissions[i];
+        let bestMatch = null;
+        let bestScore = 0;
+        let bestNGrams = [];
+
+        for (let j = 0; j < submissions.length; j++) {
+            if (i === j) {
+                continue;
+            }
+
+            const other = submissions[j];
+            if (String(current.student) === String(other.student)) {
+                continue;
+            }
+
+            const result = calculateJaccard(gramsList[i], gramsList[j]);
+            if (result.score > bestScore) {
+                bestScore = result.score;
+                bestMatch = other;
+                bestNGrams = result.matchingNGrams;
+            }
+        }
+
+        const flagged =
+            bestScore >= settings.similarityThreshold &&
+            bestNGrams.length >= settings.minimumMatchingNGrams;
+
+        const topMatch = {
+            submission: bestMatch?._id ?? null,
+            student: bestMatch?.student ?? null,
+            similarity: bestScore
+        };
+
+        const updateSet = {
+            maxSimilarity: bestScore,
+            flagged,
+            topMatch,
+            matchingNGrams: bestNGrams,
+            analysis: {
+                ngramSize: n,
+                analyzedAt
+            },
+            updatedAt: analyzedAt
+        };
+
+        if (nonGradedStatuses.has(current.status)) {
+            updateSet.status = flagged ? "flagged" : "submitted";
+        }
+
+        bulkOps.push({
+            updateOne: {
+                filter: { _id: current._id },
+                update: { $set: updateSet }
+            }
+        });
+
+        results.push({
+            submissionId: current._id,
+            maxSimilarity: bestScore,
+            flagged,
+            topMatch,
+            matchingNGrams: bestNGrams
+        });
+    }
+
+    const CHUNK_SIZE = 500;
+    for (let i = 0; i < bulkOps.length; i += CHUNK_SIZE) {
+        await Submission.bulkWrite(bulkOps.slice(i, i + CHUNK_SIZE));
     }
 
     return results;
+}
+
+async function isAssignmentReportStale(report, assignmentId) {
+    if (!report) {
+        return true;
+    }
+
+    const settings = await getAnalysisSettings();
+
+    if (
+        report.ngramSize !== settings.ngramSize ||
+        report.similarityThreshold !== settings.similarityThreshold ||
+        report.minimumMatchingNGrams !== settings.minimumMatchingNGrams
+    ) {
+        return true;
+    }
+
+    const [submissionCount, latestSubmission] = await Promise.all([
+        Submission.countDocuments({ assignment: assignmentId }),
+        Submission.findOne({ assignment: assignmentId })
+            .sort({ updatedAt: -1 })
+            .select("updatedAt")
+            .lean()
+    ]);
+
+    if (submissionCount !== report.totalSubmissions) {
+        return true;
+    }
+
+    const latestTime = latestSubmission?.updatedAt
+        ? new Date(latestSubmission.updatedAt).getTime()
+        : null;
+    const snapshotTime = report.latestSubmissionUpdatedAt
+        ? new Date(report.latestSubmissionUpdatedAt).getTime()
+        : null;
+
+    return latestTime !== snapshotTime;
+}
+
+async function generateAssignmentSimilarityReport(assignmentId, generatedBy = null) {
+    const [settings, settingsDoc, submissions] = await Promise.all([
+        getAnalysisSettings(),
+        Settings.findOne({ key: "global" }).select("updatedAt").lean(),
+        Submission.find({ assignment: assignmentId })
+            .select("_id student text submittedAt updatedAt")
+            .sort({ submittedAt: 1, _id: 1 })
+            .lean()
+    ]);
+
+    const n = settings.ngramSize;
+    const gramsList = submissions.map(sub =>
+        createNGrams(tokenize(sub.text), n)
+    );
+
+    const pairs = [];
+
+    for (let i = 0; i < submissions.length; i++) {
+        for (let j = i + 1; j < submissions.length; j++) {
+            const first = submissions[i];
+            const second = submissions[j];
+
+            if (String(first.student) === String(second.student)) {
+                continue;
+            }
+
+            const result = calculateJaccard(gramsList[i], gramsList[j]);
+            const flagged =
+                result.score >= settings.similarityThreshold &&
+                result.matchingNGrams.length >= settings.minimumMatchingNGrams;
+
+            pairs.push({
+                submission1: first._id,
+                submission2: second._id,
+                student1: first.student,
+                student2: second.student,
+                similarity: result.score,
+                matchingNGramCount: result.matchingNGrams.length,
+                matchingNGrams: result.matchingNGrams,
+                flagged
+            });
+        }
+    }
+
+    pairs.sort((a, b) =>
+        b.similarity - a.similarity ||
+        String(a.submission1).localeCompare(String(b.submission1)) ||
+        String(a.submission2).localeCompare(String(b.submission2))
+    );
+
+    const flaggedPairs = pairs.filter(pair => pair.flagged);
+    const totalSubmissions = submissions.length;
+    const totalPairs = pairs.length;
+    const flaggedPairsCount = flaggedPairs.length;
+    const highestSimilarity = totalPairs > 0 ? pairs[0].similarity : 0;
+    const averageSimilarity = totalPairs > 0
+        ? Number(
+            (
+                pairs.reduce((sum, pair) => sum + pair.similarity, 0) /
+                totalPairs
+            ).toFixed(2)
+        )
+        : 0;
+
+    const latestSubmissionUpdatedAt = totalSubmissions > 0
+        ? new Date(
+            Math.max(
+                ...submissions.map(sub =>
+                    new Date(sub.updatedAt || sub.submittedAt || 0).getTime()
+                )
+            )
+        )
+        : null;
+
+    const toEmbeddedPair = pair => ({
+        submission1: pair.submission1,
+        submission2: pair.submission2,
+        student1: pair.student1,
+        student2: pair.student2,
+        similarity: pair.similarity,
+        matchingNGramCount: pair.matchingNGramCount,
+        matchingNGrams: pair.matchingNGrams.slice(0, MAX_STORED_NGRAMS),
+        flagged: pair.flagged
+    });
+
+    const embeddedFlaggedPairs = flaggedPairs
+        .slice(0, MAX_EMBEDDED_FLAGGED_PAIRS)
+        .map(toEmbeddedPair);
+    const embeddedAllPairs = pairs
+        .slice(0, MAX_EMBEDDED_ALL_PAIRS)
+        .map(toEmbeddedPair);
+    const pairsTruncated =
+        pairs.length > MAX_EMBEDDED_ALL_PAIRS ||
+        flaggedPairs.length > MAX_EMBEDDED_FLAGGED_PAIRS;
+
+    const report = await SimilarityReport.findOneAndUpdate(
+        { assignment: assignmentId },
+        {
+            $set: {
+                assignment: assignmentId,
+                generatedBy,
+                ngramSize: settings.ngramSize,
+                similarityThreshold: settings.similarityThreshold,
+                minimumMatchingNGrams: settings.minimumMatchingNGrams,
+                settingsUpdatedAt: settingsDoc?.updatedAt || null,
+                latestSubmissionUpdatedAt,
+                totalSubmissions,
+                totalPairs,
+                flaggedPairsCount,
+                highestSimilarity,
+                averageSimilarity,
+                pairsTruncated,
+                flaggedPairs: embeddedFlaggedPairs,
+                allPairs: embeddedAllPairs,
+                generatedAt: new Date()
+            }
+        },
+        {
+            upsert: true,
+            returnDocument: "after",
+            setDefaultsOnInsert: true
+        }
+    );
+
+    await SimilarityReportPair.deleteMany({ assignment: assignmentId });
+
+    if (pairs.length > 0) {
+        const pairDocs = pairs.map(pair => ({
+            report: report._id,
+            assignment: assignmentId,
+            submission1: pair.submission1,
+            submission2: pair.submission2,
+            student1: pair.student1,
+            student2: pair.student2,
+            similarity: pair.similarity,
+            matchingNGramCount: pair.matchingNGramCount,
+            matchingNGrams: pair.matchingNGrams.slice(0, MAX_PAIR_DOC_NGRAMS),
+            flagged: pair.flagged
+        }));
+
+        const CHUNK_SIZE = 500;
+        for (let i = 0; i < pairDocs.length; i += CHUNK_SIZE) {
+            await SimilarityReportPair.insertMany(
+                pairDocs.slice(i, i + CHUNK_SIZE)
+            );
+        }
+    }
+
+    return report;
+}
+
+async function syncSimilarityAfterSettingsUpdate() {
+    const submissionSnapshots = await Submission.find({})
+        .select("_id maxSimilarity flagged topMatch matchingNGrams status analysis updatedAt")
+        .lean();
+
+    try {
+        await reanalyzeAllSubmissions();
+
+        const [submissionAssignmentIds, reportAssignmentIds] = await Promise.all([
+            Submission.distinct("assignment"),
+            SimilarityReport.distinct("assignment")
+        ]);
+
+        const uniqueAssignmentIds = [
+            ...new Set([
+                ...submissionAssignmentIds.map(String),
+                ...reportAssignmentIds.map(String)
+            ])
+        ];
+
+        if (uniqueAssignmentIds.length === 0) {
+            return { updatedAssignments: 0 };
+        }
+
+        const assignments = await Assignment.find({
+            _id: { $in: uniqueAssignmentIds }
+        })
+            .select("_id createdBy")
+            .lean();
+
+        for (const asg of assignments) {
+            await generateAssignmentSimilarityReport(
+                asg._id,
+                asg.createdBy || null
+            );
+        }
+
+        return { updatedAssignments: assignments.length };
+    } catch (error) {
+        if (submissionSnapshots.length > 0) {
+            try {
+                const rollbackOps = submissionSnapshots.map(snap => ({
+                    updateOne: {
+                        filter: { _id: snap._id },
+                        update: {
+                            $set: {
+                                maxSimilarity: snap.maxSimilarity,
+                                flagged: snap.flagged,
+                                topMatch: snap.topMatch,
+                                matchingNGrams: snap.matchingNGrams,
+                                status: snap.status,
+                                analysis: snap.analysis,
+                                updatedAt: snap.updatedAt
+                            }
+                        }
+                    }
+                }));
+                const CHUNK_SIZE = 500;
+                for (let i = 0; i < rollbackOps.length; i += CHUNK_SIZE) {
+                    await Submission.bulkWrite(rollbackOps.slice(i, i + CHUNK_SIZE));
+                }
+            } catch (rollbackError) {
+                console.error(
+                    "Submission rollback error after settings sync failure:",
+                    rollbackError.message
+                );
+            }
+        }
+        throw error;
+    }
 }
 
 module.exports = {
@@ -252,5 +610,12 @@ module.exports = {
     getAnalysisSettings,
     analyzeSubmission,
     getPairwiseComparisons,
-    reanalyzeAllSubmissions
+    reanalyzeAllSubmissions,
+    isAssignmentReportStale,
+    generateAssignmentSimilarityReport,
+    syncSimilarityAfterSettingsUpdate,
+    MAX_EMBEDDED_ALL_PAIRS,
+    MAX_EMBEDDED_FLAGGED_PAIRS,
+    MAX_STORED_NGRAMS,
+    MAX_PAIR_DOC_NGRAMS
 };
