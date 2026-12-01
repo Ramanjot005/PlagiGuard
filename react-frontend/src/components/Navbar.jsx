@@ -8,7 +8,7 @@ export default function Navbar({
   onLogout,
   brandTo = '/',
   loginTo = '/login',
-  signupTo = '/signup',
+  signupTo = null,
 }) {
   const [menuOpen, setMenuOpen] = useState(false)
 
@@ -95,12 +95,14 @@ export default function Navbar({
               >
                 Login
               </Link>
-              <Link
-                className="pg-navbar__button pg-navbar__button--primary"
-                to={signupTo}
-              >
-                Get started
-              </Link>
+              {signupTo && (
+                <Link
+                  className="pg-navbar__button pg-navbar__button--primary"
+                  to={signupTo}
+                >
+                  Get started
+                </Link>
+              )}
             </>
           )}
         </div>

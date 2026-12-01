@@ -1,1 +1,1 @@
-export { default } from '../apiClient.js'
+export { default, AUTH_TOKEN_KEY } from '../apiClient.js'
