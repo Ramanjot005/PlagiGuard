@@ -5,7 +5,8 @@ const {
   getAssignments,
   createAssignment,
   updateAssignment,
-  deleteAssignment
+  deleteAssignment,
+  getAssignmentSimilarityReport
 } = require("../controllers/assignmentController");
 const {
   protect,
@@ -37,6 +38,13 @@ router.put(
   protect,
   authorizeRoles("instructor"),
   updateAssignment
+);
+
+router.get(
+  "/:id/similarity-report",
+  protect,
+  authorizeRoles("instructor"),
+  getAssignmentSimilarityReport
 );
 
 router.get("/:id", protect, async (req, res) => {
