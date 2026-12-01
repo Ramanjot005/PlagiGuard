@@ -52,19 +52,18 @@ async function renderStudentDashboard() {
         active: 'dashboard', role: 'student',
         title: `Welcome back, ${PG.escapeHtml(user.name.split(' ')[0])}`,
         subtitle: 'Stay ahead of deadlines, review your similarity results and keep your academic work organised.',
-        headerAction: `<div class="dashboard-head-actions"><a class="btn btn-secondary btn-sm" href="assignments.html">View assignments</a><a class="btn btn-primary" href="upload.html">＋ Submit work</a></div>`,
+        headerAction: `<div class="dashboard-head-actions"><a class="btn btn-secondary btn-sm" href="assignments.html">View assignments</a><a class="btn btn-primary" href="upload.html">${pgIcon('upload', 15)} Submit work</a></div>`,
         content: `
             <section class="dashboard-hero-card student-hero">
-                <div class="hero-glow hero-glow-one"></div><div class="hero-glow hero-glow-two"></div>
-                <div class="hero-copy"><span class="eyebrow">STUDENT WORKSPACE</span><h2>Your academic work, clearly organised.</h2><p>Track submissions, see your own similarity status and keep every assignment moving toward completion.</p><div class="hero-pills"><span>✓ Browser-first</span><span>✓ Transparent scoring</span><span>✓ Instructor feedback</span></div></div>
+                <div class="hero-copy"><span class="eyebrow">STUDENT WORKSPACE</span><h2>Your academic work, clearly organised.</h2><p>Track submissions, see your own similarity status and keep every assignment moving toward completion.</p><div class="hero-pills"><span>Browser-first analysis</span><span>Transparent scoring</span><span>Instructor feedback</span></div></div>
                 <div class="completion-orb" style="--progress:${completedPct * 3.6}deg"><div><strong>${completedPct}%</strong><span>completed</span></div></div>
             </section>
 
             <div class="stats-grid premium-stats">
-                <div class="stat-card stat-card-blue"><div class="stat-icon">▦</div><div class="stat-title">Assignments</div><div class="stat-value">${assignments.length}</div><div class="stat-foot">Available in your workspace</div></div>
-                <div class="stat-card stat-card-purple"><div class="stat-icon">↑</div><div class="stat-title">Submitted</div><div class="stat-value">${submissions.length}<small> / ${assignments.length}</small></div><div class="stat-foot">${Math.max(0, assignments.length-submissions.length)} still to submit</div></div>
-                <div class="stat-card stat-card-green"><div class="stat-icon">★</div><div class="stat-title">Average Marks</div><div class="stat-value">${avg.toFixed(1)}</div><div class="stat-foot">Across marked submissions</div></div>
-                <div class="stat-card stat-card-red"><div class="stat-icon">!</div><div class="stat-title">Similarity Flags</div><div class="stat-value">${flagged}</div><div class="stat-foot">Visible only on your own work</div></div>
+                <div class="stat-card stat-card-blue"><div class="stat-icon">${pgIcon('assignments', 18)}</div><div class="stat-title">Assignments</div><div class="stat-value">${assignments.length}</div><div class="stat-foot">Available in your workspace</div></div>
+                <div class="stat-card stat-card-purple"><div class="stat-icon">${pgIcon('upload', 18)}</div><div class="stat-title">Submitted</div><div class="stat-value">${submissions.length}<small> / ${assignments.length}</small></div><div class="stat-foot">${Math.max(0, assignments.length-submissions.length)} still to submit</div></div>
+                <div class="stat-card stat-card-green"><div class="stat-icon">${pgIcon('results', 18)}</div><div class="stat-title">Average Marks</div><div class="stat-value">${avg.toFixed(1)}</div><div class="stat-foot">Across marked submissions</div></div>
+                <div class="stat-card stat-card-red"><div class="stat-icon">${pgIcon('shield', 18)}</div><div class="stat-title">Similarity Flags</div><div class="stat-value">${flagged}</div><div class="stat-foot">Visible only on your own work</div></div>
             </div>
 
             <div class="analytics-grid">
@@ -101,7 +100,7 @@ async function renderStudentDashboard() {
 
             <section class="section-card quick-actions-card">
                 <div class="section-heading"><div><span class="eyebrow">QUICK ACTIONS</span><h2 class="section-title">Keep your workspace moving</h2><p class="text-muted">Common actions are one click away.</p></div></div>
-                <div class="quick-actions-grid"><a class="quick-action" href="upload.html"><span>↑</span><div><strong>Submit assignment</strong><small>Paste text or upload your file.</small></div><b>→</b></a><a class="quick-action" href="assignments.html"><span>▣</span><div><strong>Check deadlines</strong><small>See what is due next.</small></div><b>→</b></a><a class="quick-action" href="results.html"><span>◌</span><div><strong>Review similarity</strong><small>Open your latest report.</small></div><b>→</b></a><a class="quick-action" href="../profile.html"><span>◉</span><div><strong>Update profile</strong><small>Keep your account details current.</small></div><b>→</b></a></div>
+                <div class="quick-actions-grid"><a class="quick-action" href="upload.html"><span>${pgIcon('upload', 16)}</span><div><strong>Submit assignment</strong><small>Paste text or upload your file.</small></div><b>→</b></a><a class="quick-action" href="assignments.html"><span>${pgIcon('assignments', 16)}</span><div><strong>Check deadlines</strong><small>See what is due next.</small></div><b>→</b></a><a class="quick-action" href="results.html"><span>${pgIcon('results', 16)}</span><div><strong>Review similarity</strong><small>Open your latest report.</small></div><b>→</b></a><a class="quick-action" href="../profile.html"><span>${pgIcon('user', 16)}</span><div><strong>Update profile</strong><small>Keep your account details current.</small></div><b>→</b></a></div>
             </section>
         `
     });

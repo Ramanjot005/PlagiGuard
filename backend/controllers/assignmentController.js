@@ -2,6 +2,12 @@
 const mongoose = require("mongoose");
 const Assignment = require("../models/Assignment");
 const Submission = require("../models/Submission");
+const SimilarityReport = require("../models/SimilarityReport");
+const SimilarityReportPair = require("../models/SimilarityReportPair");
+const {
+  generateAssignmentSimilarityReport,
+  isAssignmentReportStale
+} = require("../services/similarityService");
 
 // List assignments.
 // Students can see all assignments.
@@ -296,6 +302,10 @@ const deleteAssignment = async (req, res) => {
     }
 
     await Assignment.findByIdAndDelete(id);
+    await Promise.all([
+      SimilarityReport.deleteMany({ assignment: id }),
+      SimilarityReportPair.deleteMany({ assignment: id })
+    ]);
 
     return res.status(200).json({
       success: true,
@@ -311,9 +321,183 @@ const deleteAssignment = async (req, res) => {
   }
 };
 
+// Get (and refresh if needed) the assignment-wise similarity report for the owning instructor.
+const getAssignmentSimilarityReport = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid assignment ID"
+      });
+    }
+
+    const assignment = await Assignment.findById(id).lean();
+
+    if (!assignment) {
+      return res.status(404).json({
+        success: false,
+        message: "Assignment not found"
+      });
+    }
+
+    if (
+      !assignment.createdBy ||
+      assignment.createdBy.toString() !== req.user.id
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: "You can only view similarity reports for your own assignments"
+      });
+    }
+
+    const forceRefresh = req.query.refresh === "true";
+    let report = await SimilarityReport.findOne({ assignment: id }).lean();
+
+    if (forceRefresh || await isAssignmentReportStale(report, id)) {
+      const regenerated = await generateAssignmentSimilarityReport(
+        id,
+        assignment.createdBy
+      );
+      report = regenerated.toObject();
+    }
+
+    const hasAllPageQuery =
+      req.query.allPage !== undefined ||
+      req.query.allLimit !== undefined ||
+      req.query.page !== undefined ||
+      req.query.limit !== undefined;
+    const hasFlaggedPageQuery =
+      req.query.flaggedPage !== undefined ||
+      req.query.flaggedLimit !== undefined;
+
+    const allPage = Math.max(
+      1,
+      Number.parseInt(req.query.allPage ?? req.query.page, 10) || 1
+    );
+    const allLimit = Math.min(
+      200,
+      Math.max(1, Number.parseInt(req.query.allLimit ?? req.query.limit, 10) || 200)
+    );
+    const flaggedPage = Math.max(
+      1,
+      Number.parseInt(req.query.flaggedPage, 10) || 1
+    );
+    const flaggedLimit = Math.min(
+      200,
+      Math.max(1, Number.parseInt(req.query.flaggedLimit, 10) || 200)
+    );
+
+    const allSkip = (allPage - 1) * allLimit;
+    const flaggedSkip = (flaggedPage - 1) * flaggedLimit;
+
+    if (report && report.pairsTruncated) {
+      const [pagedAllPairs, pagedFlaggedPairs] = await Promise.all([
+        SimilarityReportPair.find({ report: report._id })
+          .sort({ similarity: -1, _id: 1 })
+          .skip(allSkip)
+          .limit(allLimit)
+          .populate("student1", "name email")
+          .populate("student2", "name email")
+          .populate("submission1", "filename wordCount submittedAt status")
+          .populate("submission2", "filename wordCount submittedAt status")
+          .lean(),
+        SimilarityReportPair.find({ report: report._id, flagged: true })
+          .sort({ similarity: -1, _id: 1 })
+          .skip(flaggedSkip)
+          .limit(flaggedLimit)
+          .populate("student1", "name email")
+          .populate("student2", "name email")
+          .populate("submission1", "filename wordCount submittedAt status")
+          .populate("submission2", "filename wordCount submittedAt status")
+          .lean()
+      ]);
+
+      report.allPairs = pagedAllPairs;
+      report.flaggedPairs = pagedFlaggedPairs;
+    } else if (report && report.totalPairs > 0) {
+      report = await SimilarityReport.findById(report._id)
+        .populate("flaggedPairs.student1", "name email")
+        .populate("flaggedPairs.student2", "name email")
+        .populate("flaggedPairs.submission1", "filename wordCount submittedAt status")
+        .populate("flaggedPairs.submission2", "filename wordCount submittedAt status")
+        .populate("allPairs.student1", "name email")
+        .populate("allPairs.student2", "name email")
+        .populate("allPairs.submission1", "filename wordCount submittedAt status")
+        .populate("allPairs.submission2", "filename wordCount submittedAt status")
+        .lean();
+
+      if (hasAllPageQuery) {
+        report.allPairs = (report.allPairs || []).slice(
+          allSkip,
+          allSkip + allLimit
+        );
+      }
+      if (hasFlaggedPageQuery) {
+        report.flaggedPairs = (report.flaggedPairs || []).slice(
+          flaggedSkip,
+          flaggedSkip + flaggedLimit
+        );
+      }
+    }
+
+    if (report) {
+      const effectiveAllLimit = report.pairsTruncated || hasAllPageQuery
+        ? allLimit
+        : Math.max(1, report.totalPairs || 200);
+      const effectiveFlaggedLimit = report.pairsTruncated || hasFlaggedPageQuery
+        ? flaggedLimit
+        : Math.max(1, report.flaggedPairsCount || 200);
+      const effectiveAllSkip = report.pairsTruncated || hasAllPageQuery ? allSkip : 0;
+      const effectiveFlaggedSkip = report.pairsTruncated || hasFlaggedPageQuery ? flaggedSkip : 0;
+
+      report.pagination = {
+        totalPairs: report.totalPairs,
+        totalFlaggedPairs: report.flaggedPairsCount,
+        allPairs: {
+          page: report.pairsTruncated || hasAllPageQuery ? allPage : 1,
+          limit: effectiveAllLimit,
+          total: report.totalPairs,
+          totalPages: Math.max(1, Math.ceil(report.totalPairs / effectiveAllLimit)),
+          hasMore: effectiveAllSkip + (report.allPairs?.length || 0) < report.totalPairs
+        },
+        flaggedPairs: {
+          page: report.pairsTruncated || hasFlaggedPageQuery ? flaggedPage : 1,
+          limit: effectiveFlaggedLimit,
+          total: report.flaggedPairsCount,
+          totalPages: Math.max(1, Math.ceil(report.flaggedPairsCount / effectiveFlaggedLimit)),
+          hasMore: effectiveFlaggedSkip + (report.flaggedPairs?.length || 0) < report.flaggedPairsCount
+        }
+      };
+    }
+
+    return res.status(200).json({
+      success: true,
+      assignment: {
+        _id: assignment._id,
+        title: assignment.title,
+        course: assignment.course,
+        maxMarks: assignment.maxMarks,
+        dueDate: assignment.dueDate,
+        minWords: assignment.minWords ?? null
+      },
+      report
+    });
+  } catch (error) {
+    console.error("Get assignment similarity report error:", error.message);
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to generate assignment similarity report"
+    });
+  }
+};
+
 module.exports = {
   getAssignments,
   createAssignment,
   updateAssignment,
-  deleteAssignment
+  deleteAssignment,
+  getAssignmentSimilarityReport
 };

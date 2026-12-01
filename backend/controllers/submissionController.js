@@ -6,7 +6,8 @@ const Settings = require("../models/Settings");
 
 const {
   getPairwiseComparisons,
-  reanalyzeAllSubmissions
+  reanalyzeAllSubmissions,
+  generateAssignmentSimilarityReport
 } = require("../services/similarityService");
 
 // POST /api/submissions
@@ -84,6 +85,18 @@ const createSubmission = async (req, res) => {
 
       warning =
         "Submission saved, but similarity analysis could not be completed.";
+    }
+
+    try {
+      await generateAssignmentSimilarityReport(
+        assignment,
+        assignmentExists.createdBy || null
+      );
+    } catch (reportError) {
+      console.error(
+        "Assignment similarity report update error:",
+        reportError.message
+      );
     }
 
     const savedSubmission = await Submission.findById(submission._id)
@@ -294,6 +307,21 @@ const updateSubmission = async (req, res) => {
           message: "Submission was updated, but similarity analysis failed",
           submissionId: submission._id
         });
+      }
+
+      try {
+        const assignmentDoc = await Assignment.findById(submission.assignment)
+          .select("createdBy")
+          .lean();
+        await generateAssignmentSimilarityReport(
+          submission.assignment,
+          assignmentDoc?.createdBy || null
+        );
+      } catch (reportError) {
+        console.error(
+          "Assignment similarity report update error after submission edit:",
+          reportError.message
+        );
       }
     }
 

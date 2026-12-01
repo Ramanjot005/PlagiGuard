@@ -1,4 +1,7 @@
 const Settings = require("../models/Settings");
+const {
+  syncSimilarityAfterSettingsUpdate
+} = require("../services/similarityService");
 
 // GET /api/settings
 // Retrieve the global analysis settings, creating defaults if not present.
@@ -89,6 +92,8 @@ const updateSettings = async (req, res) => {
       });
     }
 
+    const previousSettings = await Settings.findOne({ key: "global" }).lean();
+
     const settings = await Settings.findOneAndUpdate(
       { key: "global" },
       { $set: updates },
@@ -99,6 +104,44 @@ const updateSettings = async (req, res) => {
         setDefaultsOnInsert: true
       }
     );
+
+    const shouldSyncSimilarity =
+      updates.ngramSize !== undefined ||
+      updates.similarityThreshold !== undefined ||
+      updates.minimumMatchingNGrams !== undefined;
+
+    if (shouldSyncSimilarity) {
+      try {
+        await syncSimilarityAfterSettingsUpdate();
+      } catch (syncError) {
+        console.error("Settings recalculation error:", syncError.message);
+
+        try {
+          if (previousSettings) {
+            await Settings.findOneAndUpdate(
+              { key: "global" },
+              {
+                $set: {
+                  ngramSize: previousSettings.ngramSize,
+                  similarityThreshold: previousSettings.similarityThreshold,
+                  minimumMatchingNGrams: previousSettings.minimumMatchingNGrams,
+                  minimumWords: previousSettings.minimumWords
+                }
+              }
+            );
+          } else {
+            await Settings.deleteOne({ key: "global" });
+          }
+        } catch (rollbackError) {
+          console.error("Settings rollback error:", rollbackError.message);
+        }
+
+        return res.status(500).json({
+          success: false,
+          message: "Unable to recalculate submissions and reports for the updated settings"
+        });
+      }
+    }
 
     return res.status(200).json({
       success: true,

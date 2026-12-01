@@ -56,19 +56,18 @@ async function renderInstructorDashboard() {
         active: 'dashboard', role: 'instructor',
         title: 'Instructor Dashboard',
         subtitle: 'Create assignments, monitor submissions and review similarity evidence from one professional workspace.',
-        headerAction: `<div class="dashboard-head-actions"><a class="btn btn-secondary btn-sm" href="reports.html">Open reports</a><a class="btn btn-primary" href="assignments.html#new-assignment">＋ New assignment</a></div>`,
+        headerAction: `<div class="dashboard-head-actions"><a class="btn btn-secondary btn-sm" href="reports.html">Open reports</a><a class="btn btn-primary" href="assignments.html#new-assignment">${pgIcon('assignments', 15)} New assignment</a></div>`,
         content: `
             <section class="dashboard-hero-card instructor-hero">
-                <div class="hero-glow hero-glow-one"></div><div class="hero-glow hero-glow-two"></div>
-                <div class="hero-copy"><span class="eyebrow">INSTRUCTOR WORKSPACE</span><h2>A clearer view of your class.</h2><p>Move from submission volume to review priorities without switching between pages.</p><div class="hero-pills"><span>✓ Pairwise comparison</span><span>✓ Marking workflow</span><span>✓ Assignment management</span></div></div>
+                <div class="hero-copy"><span class="eyebrow">INSTRUCTOR WORKSPACE</span><h2>A clearer view of your class.</h2><p>Move from submission volume to review priorities without switching between pages.</p><div class="hero-pills"><span>Pairwise comparison</span><span>Marking workflow</span><span>Assignment management</span></div></div>
                 <div class="review-orb" style="--progress:${reviewRate * 3.6}deg"><div><strong>${reviewRate}%</strong><span>reviewed</span></div></div>
             </section>
 
             <div class="stats-grid premium-stats">
-                <div class="stat-card stat-card-blue"><div class="stat-icon">◉</div><div class="stat-title">Students</div><div class="stat-value">${typeof studentCountDisplay !== "undefined" ? studentCountDisplay : students.length}</div><div class="stat-foot">Registered learners</div></div>
-                <div class="stat-card stat-card-purple"><div class="stat-icon">▦</div><div class="stat-title">Assignments</div><div class="stat-value">${assignments.length}</div><div class="stat-foot">Published coursework</div></div>
-                <div class="stat-card stat-card-red"><div class="stat-icon">!</div><div class="stat-title">Flagged</div><div class="stat-value">${flagged.length}</div><div class="stat-foot">At or above review threshold</div></div>
-                <div class="stat-card stat-card-green"><div class="stat-icon">✓</div><div class="stat-title">Avg. Marks</div><div class="stat-value">${average.toFixed(1)}</div><div class="stat-foot">${marked.length} marked · ${pending} pending</div></div>
+                <div class="stat-card stat-card-blue"><div class="stat-icon">${pgIcon('user', 18)}</div><div class="stat-title">Students</div><div class="stat-value">${typeof studentCountDisplay !== "undefined" ? studentCountDisplay : students.length}</div><div class="stat-foot">Registered learners</div></div>
+                <div class="stat-card stat-card-purple"><div class="stat-icon">${pgIcon('assignments', 18)}</div><div class="stat-title">Assignments</div><div class="stat-value">${assignments.length}</div><div class="stat-foot">Published coursework</div></div>
+                <div class="stat-card stat-card-red"><div class="stat-icon">${pgIcon('shield', 18)}</div><div class="stat-title">Flagged</div><div class="stat-value">${flagged.length}</div><div class="stat-foot">At or above review threshold</div></div>
+                <div class="stat-card stat-card-green"><div class="stat-icon">${pgIcon('results', 18)}</div><div class="stat-title">Avg. Marks</div><div class="stat-value">${average.toFixed(1)}</div><div class="stat-foot">${marked.length} marked · ${pending} pending</div></div>
             </div>
 
             <div class="analytics-grid instructor-analytics">

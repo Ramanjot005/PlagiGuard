@@ -56,6 +56,26 @@ function pgAvatarMarkup(user, className = 'nav-avatar') {
         : `<span class="${className}">${PG.escapeHtml(pgInitials(user?.name || 'PG'))}</span>`;
 }
 
+function pgIcon(name, size = 16) {
+    const attrs = `width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"`;
+    const icons = {
+        shield: `<svg ${attrs}><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>`,
+        bell: `<svg ${attrs}><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>`,
+        chevron: `<svg ${attrs}><path d="m6 9 6 6 6-6"/></svg>`,
+        menu: `<svg ${attrs}><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>`,
+        close: `<svg ${attrs}><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`,
+        home: `<svg ${attrs}><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>`,
+        assignments: `<svg ${attrs}><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6"/><path d="M9 16h4"/></svg>`,
+        upload: `<svg ${attrs}><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>`,
+        results: `<svg ${attrs}><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>`,
+        reports: `<svg ${attrs}><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>`,
+        settings: `<svg ${attrs}><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`,
+        user: `<svg ${attrs}><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`,
+        info: `<svg ${attrs}><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>`
+    };
+    return icons[name] || '';
+}
+
 
 // ============================================
 // Notifications
@@ -236,7 +256,7 @@ function pgNotificationsMarkup() {
                 title="Notifications"
                 type="button"
             >
-                <span>⌁</span>
+                <span>${pgIcon('bell', 17)}</span>
                 ${unread ? `<b class="notification-dot">${Math.min(unread, 9)}</b>` : ''}
             </button>
 
@@ -441,7 +461,7 @@ function pgNav(active) {
 
         <div class="nav-drop" data-nav-drop>
             <button class="nav-drop-trigger" type="button" aria-expanded="false">
-                Features <span>⌄</span>
+                Features <span>${pgIcon('chevron', 14)}</span>
             </button>
             <div class="nav-drop-menu">
                 <a href="${homeHref}#quick-check">
@@ -461,7 +481,7 @@ function pgNav(active) {
 
         <div class="nav-drop" data-nav-drop>
             <button class="nav-drop-trigger" type="button" aria-expanded="false">
-                Solutions <span>⌄</span>
+                Solutions <span>${pgIcon('chevron', 14)}</span>
             </button>
             <div class="nav-drop-menu">
                 <a href="${homeHref}#solutions">
@@ -481,7 +501,7 @@ function pgNav(active) {
 
         <div class="nav-drop" data-nav-drop>
             <button class="nav-drop-trigger" type="button" aria-expanded="false">
-                Resources <span>⌄</span>
+                Resources <span>${pgIcon('chevron', 14)}</span>
             </button>
             <div class="nav-drop-menu">
                 <a href="${pgPublicHref('how-it-works.html')}">
@@ -524,7 +544,7 @@ function pgNav(active) {
         <header class="pg-nav">
             <div class="nav-inner">
                 <a class="brand" href="${brandTarget}">
-                    <span class="brand-icon">🛡️</span>
+                    <span class="brand-icon">${pgIcon('shield', 18)}</span>
                     <span>PlagiGuard</span>
                 </a>
 
@@ -574,7 +594,7 @@ function pgNav(active) {
                         aria-expanded="false"
                         aria-controls="primary-nav"
                         aria-label="Open navigation"
-                    >☰</button>
+                    >${pgIcon('menu', 18)}</button>
                 </div>
             </div>
         </header>
@@ -590,19 +610,19 @@ function pgSidebar(active, role) {
     if (!role) return '';
 
     const studentItems = [
-        [pgStudentHref('dashboard.html'), 'Overview', 'dashboard', '⌂'],
-        [pgStudentHref('assignments.html'), 'My Assignments', 'assignments', '▣'],
-        [pgStudentHref('upload.html'), 'Submit Work', 'upload', '↑'],
-        [pgStudentHref('results.html'), 'Results', 'results', '✓'],
-        [pgPublicHref('profile.html'), 'Profile', 'profile', '◉']
+        [pgStudentHref('dashboard.html'), 'Overview', 'dashboard', pgIcon('home', 16)],
+        [pgStudentHref('assignments.html'), 'My Assignments', 'assignments', pgIcon('assignments', 16)],
+        [pgStudentHref('upload.html'), 'Submit Work', 'upload', pgIcon('upload', 16)],
+        [pgStudentHref('results.html'), 'Results', 'results', pgIcon('results', 16)],
+        [pgPublicHref('profile.html'), 'Profile', 'profile', pgIcon('user', 16)]
     ];
 
     const instructorItems = [
-        [pgInstructorHref('dashboard.html'), 'Overview', 'dashboard', '⌂'],
-        [pgInstructorHref('assignments.html'), 'Assignments & Submissions', 'assignments', '▣'],
-        [pgInstructorHref('reports.html'), 'Similarity Reports', 'reports', '◌'],
-        [pgPublicHref('setting.html'), 'Analysis Settings', 'settings', '⚙'],
-        [pgPublicHref('profile.html'), 'Profile', 'profile', '◉']
+        [pgInstructorHref('dashboard.html'), 'Overview', 'dashboard', pgIcon('home', 16)],
+        [pgInstructorHref('assignments.html'), 'Assignments & Submissions', 'assignments', pgIcon('assignments', 16)],
+        [pgInstructorHref('reports.html'), 'Similarity Reports', 'reports', pgIcon('reports', 16)],
+        [pgPublicHref('setting.html'), 'Analysis Settings', 'settings', pgIcon('settings', 16)],
+        [pgPublicHref('profile.html'), 'Profile', 'profile', pgIcon('user', 16)]
     ];
 
     const items = role === 'student' ? studentItems : instructorItems;
@@ -632,7 +652,7 @@ function pgSidebar(active, role) {
             </nav>
 
             <div class="sidebar-card">
-                <div class="sidebar-card-icon">✦</div>
+                <div class="sidebar-card-icon">${pgIcon('info', 15)}</div>
                 <strong>${role === 'student' ? 'Stay on track' : 'Review smarter'}</strong>
                 <p>
                     ${
@@ -659,7 +679,7 @@ function pgFooter() {
             <div class="footer-main">
                 <div class="footer-brand-block">
                     <div class="brand footer-brand">
-                        <span class="brand-icon">🛡️</span>
+                        <span class="brand-icon">${pgIcon('shield', 18)}</span>
                         <span>PlagiGuard</span>
                     </div>
 
@@ -782,14 +802,14 @@ function bindNavMenu() {
         const open = nav.classList.toggle('open');
 
         button.setAttribute('aria-expanded', String(open));
-        button.textContent = open ? '✕' : '☰';
+        button.innerHTML = open ? pgIcon('close', 18) : pgIcon('menu', 18);
     });
 
     nav.querySelectorAll('a').forEach(link => {
         link.addEventListener('click', () => {
             nav.classList.remove('open');
             button.setAttribute('aria-expanded', 'false');
-            button.textContent = '☰';
+            button.innerHTML = pgIcon('menu', 18);
         });
     });
 }

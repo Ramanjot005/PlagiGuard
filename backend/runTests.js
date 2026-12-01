@@ -16,11 +16,14 @@ const User = require('./models/User');
 const Assignment = require('./models/Assignment');
 const Submission = require('./models/Submission');
 const Settings = require('./models/Settings');
+const SimilarityReport = require('./models/SimilarityReport');
+const SimilarityReportPair = require('./models/SimilarityReportPair');
 
 const {
   tokenize,
   createNGrams,
-  calculateJaccard
+  calculateJaccard,
+  getPairwiseComparisons
 } = require('./services/similarityService');
 
 // Track all test records created during test execution for cleanup
@@ -57,6 +60,7 @@ async function runAllTests() {
   console.log('==================================================\n');
 
   const results = [];
+  let initialSettingsSnapshot = null;
   function record(category, testName, pass, details) {
     results.push({ category, testName, pass, details });
     const mark = pass ? '✓ PASS' : '✗ FAIL';
@@ -66,6 +70,7 @@ async function runAllTests() {
   try {
     // Connect to database to allow tracked cleanup
     await connectDB();
+    initialSettingsSnapshot = await Settings.findOne({ key: 'global' }).lean();
 
     // -----------------------------------------------------------------
     // 1. UNIT TESTS: Similarity Engine Core Algorithms
@@ -639,6 +644,332 @@ async function runAllTests() {
     );
 
     // -----------------------------------------------------------------
+    // 15. SIMILARITY REPORT MODEL & ASSIGNMENT-WISE REPORT API
+    // -----------------------------------------------------------------
+    const emptyPairs = await getPairwiseComparisons([]);
+    record('Similarity Service', 'getPairwiseComparisons([]) returns empty array without leaking submissions',
+      Array.isArray(emptyPairs) && emptyPairs.length === 0,
+      `length: ${emptyPairs.length}`
+    );
+
+    const unauthReport = await req(`/assignments/${asg1Id}/similarity-report`, { method: 'GET' });
+    record('Report Auth Guard', 'Unauthenticated GET /api/assignments/:id/similarity-report blocked (401)',
+      unauthReport.status === 401,
+      `status: ${unauthReport.status}`
+    );
+
+    const stuReport = await req(`/assignments/${asg1Id}/similarity-report`, { method: 'GET' }, stuAToken);
+    record('Report Role Barrier', 'Student blocked from GET /api/assignments/:id/similarity-report (403)',
+      stuReport.status === 403,
+      `status: ${stuReport.status}`
+    );
+
+    const otherInstReport = await req(`/assignments/${asg1Id}/similarity-report`, { method: 'GET' }, inst2Token);
+    record('Report Ownership', 'Non-owning Instructor blocked from GET /api/assignments/:id/similarity-report (403)',
+      otherInstReport.status === 403,
+      `status: ${otherInstReport.status}`
+    );
+
+    const invalidIdReport = await req('/assignments/not-a-valid-id/similarity-report', { method: 'GET' }, inst1Token);
+    record('Report Validation', 'Rejects invalid assignment ID format (400)',
+      invalidIdReport.status === 400,
+      `status: ${invalidIdReport.status}`
+    );
+
+    const missingIdReport = await req('/assignments/000000000000000000000000/similarity-report', { method: 'GET' }, inst1Token);
+    record('Report Validation', 'Returns 404 for non-existent assignment',
+      missingIdReport.status === 404,
+      `status: ${missingIdReport.status}`
+    );
+
+    // Empty assignment report
+    const emptyAsg = await req('/assignments', {
+      method: 'POST',
+      body: JSON.stringify({
+        title: `Empty Report Assignment ${runId}`,
+        course: 'Computer Science',
+        description: 'Assignment with no submissions yet.',
+        maxMarks: 100
+      })
+    }, inst1Token);
+    const emptyAsgId = emptyAsg.body.data?._id;
+    if (emptyAsgId) createdAssignmentIds.push(emptyAsgId);
+
+    const emptyAsgReport = await req(`/assignments/${emptyAsgId}/similarity-report`, { method: 'GET' }, inst1Token);
+    const savedEmptyDoc = await SimilarityReport.findOne({ assignment: emptyAsgId }).lean();
+    record('Similarity Report', 'Generates and persists empty report for assignment with 0 submissions (200)',
+      emptyAsgReport.status === 200 &&
+      emptyAsgReport.body.report?.totalSubmissions === 0 &&
+      emptyAsgReport.body.report?.totalPairs === 0 &&
+      emptyAsgReport.body.report?.flaggedPairsCount === 0 &&
+      Array.isArray(emptyAsgReport.body.report?.flaggedPairs) &&
+      emptyAsgReport.body.report.flaggedPairs.length === 0 &&
+      !!savedEmptyDoc,
+      `status: ${emptyAsgReport.status}, persisted: ${!!savedEmptyDoc}`
+    );
+
+    // Matching submissions persisted on asg1Id
+    const asg1Report = await req(`/assignments/${asg1Id}/similarity-report`, { method: 'GET' }, inst1Token);
+    const savedAsg1Doc = await SimilarityReport.findOne({ assignment: asg1Id }).lean();
+    const savedPairDocs = await SimilarityReportPair.find({ assignment: asg1Id }).lean();
+    record('Similarity Report', 'Returns flagged pair for two students with matching submissions and persists in MongoDB (200)',
+      asg1Report.status === 200 &&
+      asg1Report.body.report?.totalSubmissions === 2 &&
+      asg1Report.body.report?.totalPairs === 1 &&
+      asg1Report.body.report?.flaggedPairsCount === 1 &&
+      asg1Report.body.report?.highestSimilarity === 100 &&
+      asg1Report.body.report?.flaggedPairs?.[0]?.student1?.name &&
+      asg1Report.body.report?.flaggedPairs?.[0]?.student2?.name &&
+      !!savedAsg1Doc &&
+      savedPairDocs.length === 1,
+      `flaggedPairs: ${asg1Report.body.report?.flaggedPairsCount}, highest: ${asg1Report.body.report?.highestSimilarity}%`
+    );
+
+    // Same student submits a second time on asg1Id -> same-student pair excluded
+    const subB2 = await req('/submissions', {
+      method: 'POST',
+      body: JSON.stringify({
+        assignment: asg1Id,
+        filename: 'beta_essay_v2.txt',
+        text: essayB
+      })
+    }, stuBToken);
+    const subB2Id = subB2.body.submission?._id;
+    if (subB2Id) createdSubmissionIds.push(subB2Id);
+
+    const asg1ReportAfterB2 = await req(`/assignments/${asg1Id}/similarity-report`, { method: 'GET' }, inst1Token);
+    record('Similarity Report', 'Excludes same-student pairs when a student has multiple submissions on the same assignment',
+      asg1ReportAfterB2.status === 200 &&
+      asg1ReportAfterB2.body.report?.totalSubmissions === 3 &&
+      asg1ReportAfterB2.body.report?.totalPairs === 2 &&
+      asg1ReportAfterB2.body.report?.allPairs?.every(p => String(p.student1?._id) !== String(p.student2?._id)),
+      `submissions: ${asg1ReportAfterB2.body.report?.totalSubmissions}, pairs: ${asg1ReportAfterB2.body.report?.totalPairs}`
+    );
+
+    // Threshold change + submission edit refresh stale report
+    await req('/settings', {
+      method: 'PUT',
+      body: JSON.stringify({ ngramSize: 3, similarityThreshold: 30, minimumMatchingNGrams: 3, minimumWords: 20 })
+    }, inst1Token);
+
+    const threshAsg = await req('/assignments', {
+      method: 'POST',
+      body: JSON.stringify({
+        title: `Threshold Refresh Test ${runId}`,
+        course: 'Software Engineering',
+        maxMarks: 100,
+        minWords: 20
+      })
+    }, inst1Token);
+    const threshAsgId = threshAsg.body.data?._id;
+    if (threshAsgId) createdAssignmentIds.push(threshAsgId);
+
+    const partialShared = 'distributed systems use consensus protocols to replicate logs across multiple nodes reliably while maintaining';
+    const partialTextA = `${partialShared} strict linearizability guarantees for every client write operation today`;
+    const partialTextB = `${partialShared} high availability guarantees during unexpected network partition events now`;
+
+    const threshSubA = await req('/submissions', {
+      method: 'POST',
+      body: JSON.stringify({ assignment: threshAsgId, filename: 'thresh_a.txt', text: partialTextA })
+    }, stuAToken);
+    const threshSubAId = threshSubA.body.submission?._id;
+    if (threshSubAId) createdSubmissionIds.push(threshSubAId);
+
+    const threshSubB = await req('/submissions', {
+      method: 'POST',
+      body: JSON.stringify({ assignment: threshAsgId, filename: 'thresh_b.txt', text: partialTextB })
+    }, stuBToken);
+    const threshSubBId = threshSubB.body.submission?._id;
+    if (threshSubBId) createdSubmissionIds.push(threshSubBId);
+
+    const reportLowThresh = await req(`/assignments/${threshAsgId}/similarity-report`, { method: 'GET' }, inst1Token);
+    record('Threshold Refresh', 'Partial match flagged when threshold is 30% (200)',
+      reportLowThresh.status === 200 &&
+      reportLowThresh.body.report?.flaggedPairsCount === 1 &&
+      reportLowThresh.body.report?.highestSimilarity > 30 &&
+      reportLowThresh.body.report?.highestSimilarity < 60,
+      `similarity: ${reportLowThresh.body.report?.highestSimilarity}%, flagged: ${reportLowThresh.body.report?.flaggedPairsCount}`
+    );
+
+    const putThresh60 = await req('/settings', {
+      method: 'PUT',
+      body: JSON.stringify({ similarityThreshold: 60 })
+    }, inst1Token);
+
+    const [subAAfter60, subBAfter60, gradedSubAAfter60, directReportAfter60] = await Promise.all([
+      Submission.findById(threshSubAId).lean(),
+      Submission.findById(threshSubBId).lean(),
+      Submission.findById(subAId).lean(),
+      SimilarityReport.findOne({ assignment: threshAsgId }).lean()
+    ]);
+
+    record('Settings Sync', 'PUT /api/settings (60%) immediately updates Submission flags, status, and SimilarityReport in MongoDB',
+      putThresh60.status === 200 &&
+      subAAfter60?.flagged === false &&
+      subAAfter60?.status === 'submitted' &&
+      subBAfter60?.flagged === false &&
+      subBAfter60?.status === 'submitted' &&
+      gradedSubAAfter60?.status === 'graded' &&
+      directReportAfter60?.similarityThreshold === 60 &&
+      directReportAfter60?.flaggedPairsCount === 0,
+      `subA.flagged: ${subAAfter60?.flagged}, subA.status: ${subAAfter60?.status}, graded.status: ${gradedSubAAfter60?.status}, report.flaggedPairs: ${directReportAfter60?.flaggedPairsCount}`
+    );
+
+    const reportHighThresh = await req(`/assignments/${threshAsgId}/similarity-report`, { method: 'GET' }, inst1Token);
+    record('Threshold Refresh', 'GET similarity-report reflects updated threshold 60% and unflagged pair',
+      reportHighThresh.status === 200 &&
+      reportHighThresh.body.report?.similarityThreshold === 60 &&
+      reportHighThresh.body.report?.flaggedPairsCount === 0 &&
+      reportHighThresh.body.report?.allPairs?.[0]?.flagged === false,
+      `threshold: ${reportHighThresh.body.report?.similarityThreshold}%, flagged: ${reportHighThresh.body.report?.flaggedPairsCount}`
+    );
+
+    const putThresh30Again = await req('/settings', {
+      method: 'PUT',
+      body: JSON.stringify({ similarityThreshold: 30 })
+    }, inst1Token);
+
+    const [subAAfter30, subBAfter30, directReportAfter30] = await Promise.all([
+      Submission.findById(threshSubAId).lean(),
+      Submission.findById(threshSubBId).lean(),
+      SimilarityReport.findOne({ assignment: threshAsgId }).lean()
+    ]);
+
+    record('Settings Sync', 'Lowering threshold back to 30% immediately re-flags Submission records and SimilarityReport',
+      putThresh30Again.status === 200 &&
+      subAAfter30?.flagged === true &&
+      subAAfter30?.status === 'flagged' &&
+      subBAfter30?.flagged === true &&
+      subBAfter30?.status === 'flagged' &&
+      directReportAfter30?.similarityThreshold === 30 &&
+      directReportAfter30?.flaggedPairsCount === 1,
+      `subA.flagged: ${subAAfter30?.flagged}, subA.status: ${subAAfter30?.status}, report.flaggedPairs: ${directReportAfter30?.flaggedPairsCount}`
+    );
+
+    // Editing a submission updates the assignment's SimilarityReport automatically
+    const editThreshSubB = await req(`/submissions/${threshSubBId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ text: partialTextA })
+    }, stuBToken);
+    const reportAfterEdit = await req(`/assignments/${threshAsgId}/similarity-report`, { method: 'GET' }, inst1Token);
+    record('Submission Edit Refresh', 'Editing submission refreshes assignment SimilarityReport to 100%',
+      editThreshSubB.status === 200 &&
+      reportAfterEdit.status === 200 &&
+      reportAfterEdit.body.report?.highestSimilarity === 100 &&
+      reportAfterEdit.body.report?.flaggedPairsCount === 1,
+      `highest: ${reportAfterEdit.body.report?.highestSimilarity}%, flagged: ${reportAfterEdit.body.report?.flaggedPairsCount}`
+    );
+
+    // -----------------------------------------------------------------
+    // 16. TRUNCATED REPORT PAGINATION (> 200 PAIRS) & DETERMINISTIC SORT
+    // -----------------------------------------------------------------
+    const bulkAsg = await req('/assignments', {
+      method: 'POST',
+      body: JSON.stringify({
+        title: `Pagination Stress Assignment ${runId}`,
+        course: 'Data Structures',
+        maxMarks: 100,
+        minWords: 20
+      })
+    }, inst1Token);
+    const bulkAsgId = bulkAsg.body.data?._id;
+    if (bulkAsgId) createdAssignmentIds.push(bulkAsgId);
+
+    // Create 23 students -> 23 * 22 / 2 = 253 cross-student pairs (> 200 embedded limit).
+    // 4 students share exact text -> 6 flagged pairs at 100% similarity.
+    // 19 students submit unique texts -> 247 unflagged pairs at 0% similarity.
+    const bulkUsersPayload = [];
+    for (let idx = 0; idx < 23; idx++) {
+      bulkUsersPayload.push({
+        name: `Bulk Student ${String(idx + 1).padStart(2, '0')}`,
+        email: `bulk-${idx}-${runId}@test.invalid`,
+        passwordHash: 'test-hash-not-used-for-login',
+        role: 'student'
+      });
+    }
+    const bulkUsers = await User.insertMany(bulkUsersPayload);
+    bulkUsers.forEach(u => createdUserIds.push(u._id));
+
+    const sharedBulkText = 'algorithms and data structures provide foundational building blocks for efficient software engineering across large scale distributed computer systems today';
+    const bulkSubsPayload = bulkUsers.map((u, idx) => {
+      const text = idx < 4
+        ? sharedBulkText
+        : Array.from({ length: 24 }, (_, w) => `u${idx}tok${w}x${runId.slice(0, 4)}`).join(' ');
+      return {
+        student: u._id,
+        assignment: bulkAsgId,
+        filename: `bulk_${idx + 1}.txt`,
+        text,
+        wordCount: text.split(/\s+/).length
+      };
+    });
+    const bulkSubs = await Submission.insertMany(bulkSubsPayload);
+    bulkSubs.forEach(s => createdSubmissionIds.push(s._id));
+
+    const bulkPage2 = await req(
+      `/assignments/${bulkAsgId}/similarity-report?allPage=2&allLimit=100`,
+      { method: 'GET' },
+      inst1Token
+    );
+    record('Truncated Pagination', 'More than 200 pairs triggers pairsTruncated and keeps flaggedPairs on page 1 when allPage=2',
+      bulkPage2.status === 200 &&
+      bulkPage2.body.report?.pairsTruncated === true &&
+      bulkPage2.body.report?.totalPairs === 253 &&
+      bulkPage2.body.report?.flaggedPairsCount === 6 &&
+      bulkPage2.body.report?.allPairs?.length === 100 &&
+      bulkPage2.body.report?.flaggedPairs?.length === 6 &&
+      bulkPage2.body.report?.pagination?.totalPairs === 253 &&
+      bulkPage2.body.report?.pagination?.totalFlaggedPairs === 6 &&
+      bulkPage2.body.report?.pagination?.allPairs?.page === 2 &&
+      bulkPage2.body.report?.pagination?.allPairs?.totalPages === 3 &&
+      bulkPage2.body.report?.pagination?.allPairs?.hasMore === true &&
+      bulkPage2.body.report?.pagination?.flaggedPairs?.page === 1 &&
+      bulkPage2.body.report?.pagination?.flaggedPairs?.totalPages === 1 &&
+      bulkPage2.body.report?.pagination?.flaggedPairs?.hasMore === false,
+      `totalPairs: ${bulkPage2.body.report?.totalPairs}, allPairs.len: ${bulkPage2.body.report?.allPairs?.length}, flaggedPairs.len: ${bulkPage2.body.report?.flaggedPairs?.length}`
+    );
+
+    const bulkIndep = await req(
+      `/assignments/${bulkAsgId}/similarity-report?allPage=3&allLimit=100&flaggedPage=2&flaggedLimit=4`,
+      { method: 'GET' },
+      inst1Token
+    );
+    record('Truncated Pagination', 'Independent pagination returns tail of allPairs (53) and page 2 of flaggedPairs (2)',
+      bulkIndep.status === 200 &&
+      bulkIndep.body.report?.allPairs?.length === 53 &&
+      bulkIndep.body.report?.flaggedPairs?.length === 2 &&
+      bulkIndep.body.report?.pagination?.allPairs?.page === 3 &&
+      bulkIndep.body.report?.pagination?.allPairs?.hasMore === false &&
+      bulkIndep.body.report?.pagination?.flaggedPairs?.page === 2 &&
+      bulkIndep.body.report?.pagination?.flaggedPairs?.totalPages === 2 &&
+      bulkIndep.body.report?.pagination?.flaggedPairs?.hasMore === false,
+      `allPairs.len: ${bulkIndep.body.report?.allPairs?.length}, flaggedPairs.len: ${bulkIndep.body.report?.flaggedPairs?.length}`
+    );
+
+    // Deterministic ordering for equal similarity scores across repeated calls and pages
+    const [detRun1P1, detRun2P1, detRun1P2] = await Promise.all([
+      req(`/assignments/${bulkAsgId}/similarity-report?allPage=1&allLimit=50&flaggedPage=1&flaggedLimit=3`, { method: 'GET' }, inst1Token),
+      req(`/assignments/${bulkAsgId}/similarity-report?allPage=1&allLimit=50&flaggedPage=1&flaggedLimit=3`, { method: 'GET' }, inst1Token),
+      req(`/assignments/${bulkAsgId}/similarity-report?allPage=1&allLimit=50&flaggedPage=2&flaggedLimit=3`, { method: 'GET' }, inst1Token)
+    ]);
+
+    const pairKey = p => `${p.submission1?._id || p.submission1}:${p.submission2?._id || p.submission2}`;
+    const r1AllKeys = (detRun1P1.body.report?.allPairs || []).map(pairKey);
+    const r2AllKeys = (detRun2P1.body.report?.allPairs || []).map(pairKey);
+    const fPage1Keys = (detRun1P1.body.report?.flaggedPairs || []).map(pairKey);
+    const fPage2Keys = (detRun1P2.body.report?.flaggedPairs || []).map(pairKey);
+    const combinedFlaggedKeys = new Set([...fPage1Keys, ...fPage2Keys]);
+
+    record('Deterministic Ordering', 'Equal similarity scores (100% and 0%) maintain deterministic pagination order across calls',
+      r1AllKeys.length === 50 &&
+      JSON.stringify(r1AllKeys) === JSON.stringify(r2AllKeys) &&
+      fPage1Keys.length === 3 &&
+      fPage2Keys.length === 3 &&
+      combinedFlaggedKeys.size === 6,
+      `page1+page2 unique flagged: ${combinedFlaggedKeys.size}, equal-order match: ${JSON.stringify(r1AllKeys) === JSON.stringify(r2AllKeys)}`
+    );
+
+    // -----------------------------------------------------------------
     // SUMMARY
     // -----------------------------------------------------------------
     const total = results.length;
@@ -662,10 +993,25 @@ async function runAllTests() {
         await Submission.deleteMany({ _id: { $in: createdSubmissionIds } });
       }
       if (createdAssignmentIds.length > 0) {
+        await SimilarityReportPair.deleteMany({ assignment: { $in: createdAssignmentIds } });
+        await SimilarityReport.deleteMany({ assignment: { $in: createdAssignmentIds } });
         await Assignment.deleteMany({ _id: { $in: createdAssignmentIds } });
       }
       if (createdUserIds.length > 0) {
         await User.deleteMany({ _id: { $in: createdUserIds } });
+      }
+      if (initialSettingsSnapshot) {
+        await Settings.findOneAndUpdate(
+          { key: 'global' },
+          {
+            $set: {
+              ngramSize: initialSettingsSnapshot.ngramSize,
+              similarityThreshold: initialSettingsSnapshot.similarityThreshold,
+              minimumMatchingNGrams: initialSettingsSnapshot.minimumMatchingNGrams,
+              minimumWords: initialSettingsSnapshot.minimumWords
+            }
+          }
+        );
       }
       console.log('Test cleanup completed: All temporary test records removed.');
     } catch (cleanupError) {
