@@ -184,7 +184,7 @@
         if (!submission) {
             latestBox.innerHTML = `
                 <div class="empty-state">
-                    <div>📄</div>
+                    <div>${pgIcon('reports', 24)}</div>
                     <p>No submission for this assignment yet.</p>
                 </div>
             `;

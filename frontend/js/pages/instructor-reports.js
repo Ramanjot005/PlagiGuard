@@ -130,7 +130,7 @@ async function openPairReport(submission) {
     modal.innerHTML = `
       <div class="report-modal report-modal-instructor">
         <div class="report-modal-topbar">
-          <div class="report-brand"><span class="brand-icon">🛡️</span><div><strong>PlagiGuard Pair Report</strong><small>${PG.escapeHtml(studentAName)} ↔ ${PG.escapeHtml(studentBName)}</small></div></div>
+          <div class="report-brand"><span class="brand-icon">${pgIcon('shield', 18)}</span><div><strong>PlagiGuard Pair Report</strong><small>${PG.escapeHtml(studentAName)} ↔ ${PG.escapeHtml(studentBName)}</small></div></div>
           <div class="report-modal-actions"><button class="btn btn-secondary btn-sm" id="print-report">Print report</button><button class="report-close" aria-label="Close">×</button></div>
         </div>
         <div class="report-modal-body">
