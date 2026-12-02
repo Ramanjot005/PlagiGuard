@@ -1,3 +1,4 @@
+
 require("dotenv").config();
 
 const express = require("express");
@@ -82,18 +83,45 @@ app.use((req, res) => {
 
 // Global error handler
 app.use((err, req, res, next) => {
-  if (err instanceof SyntaxError && err.status === 400 && 'body' in err) {
+
+  // Invalid JSON errors
+  if (
+    err instanceof SyntaxError &&
+    err.status === 400 &&
+    "body" in err
+  ) {
     return res.status(400).json({
       success: false,
-      message: 'Invalid JSON payload received'
+      message: "Invalid JSON payload received"
     });
   }
 
-  console.error('Unhandled server error:', err.message);
+  // File upload errors
+  if (err.name === "MulterError") {
+    const statusCode =
+      err.code === "LIMIT_FILE_SIZE" ? 413 : 400;
+
+    const message =
+      err.code === "LIMIT_FILE_SIZE"
+        ? "File size cannot exceed 10 MB."
+        : "File upload failed. Please check your uploaded file.";
+
+    return res.status(statusCode).json({
+      success: false,
+      message
+    });
+  }
+
+  // Other errors
+  console.error("Unhandled server error:", err.message);
+
   const statusCode = err.statusCode || err.status || 500;
+
   return res.status(statusCode).json({
     success: false,
-    message: err.expose ? err.message : 'An unexpected server error occurred'
+    message: err.expose
+      ? err.message
+      : "An unexpected server error occurred"
   });
 });
 
