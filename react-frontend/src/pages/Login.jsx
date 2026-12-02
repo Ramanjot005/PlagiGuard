@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import ErrorMessage from '../components/ErrorMessage.jsx'
 import { getDashboardPath, useAuth } from '../context/auth.js'
 import './Login.css'
@@ -9,6 +9,7 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 export default function Login() {
   const { login } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [errorMessage, setErrorMessage] = useState('')
@@ -55,6 +56,11 @@ export default function Login() {
         <p className="pg-login__intro">
           Use your student or instructor account to continue.
         </p>
+        {location.state?.message && (
+          <div className="alert alert-success" role="status">
+            {location.state.message}
+          </div>
+        )}
 
         <form className="pg-login__form" onSubmit={handleSubmit} noValidate>
           <div className="pg-login__field">
@@ -93,6 +99,9 @@ export default function Login() {
             {isSubmitting ? 'Signing in…' : 'Sign in'}
           </button>
         </form>
+        <p className="pg-register__footer">
+          New student? <Link to="/register">Create an account</Link>
+        </p>
       </section>
     </main>
   )

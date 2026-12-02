@@ -1,0 +1,10 @@
+.pg-register__footer {
+  margin: 20px 0 0;
+  color: #5b6478;
+  font-size: 0.9rem;
+  text-align: center;
+}
+
+.pg-register__footer a {
+  font-weight: 650;
+}

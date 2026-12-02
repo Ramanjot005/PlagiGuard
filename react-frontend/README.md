@@ -1,16 +1,42 @@
-# React + Vite
+# PlagiGuard React Frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Person 2's React/Vite application for student and instructor workflows. The original `frontend/` application and backend remain separate.
 
-Currently, two official plugins are available:
+## Run locally
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+1. Install Node.js and ensure the PlagiGuard backend is running.
+2. From this folder, install dependencies:
 
-## React Compiler
+   ```sh
+   npm install
+   ```
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+3. Copy `.env.example` to `.env` and set `VITE_API_BASE_URL` to the backend API root (for example, `http://localhost:5000/api`). Do not put credentials or JWT secrets in this file.
+4. Start Vite:
 
-## Expanding the Oxlint configuration
+   ```sh
+   npm run dev
+   ```
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+## Checks
+
+Run these commands from `react-frontend/`:
+
+```sh
+npm test
+npm run lint
+npm run build
+```
+
+## Implemented workflows
+
+- Login uses `POST /api/auth/login` with `{ email, password }`. The existing backend returns a token and a user with `id`, `name`, `email`, and `role` (`student` or `instructor`).
+- Axios sends the saved token as `Authorization: Bearer <token>`. The session is held in `sessionStorage`.
+- Students use `GET /api/assignments`, `GET /api/submissions/my`, `GET /api/settings`, and `POST /api/submissions`.
+- Instructors use `GET /api/assignments`, `POST /api/assignments`, and `GET /api/assignments/:id/similarity-report`.
+- The report threshold slider filters displayed backend pairs; it does not recalculate scores or alter backend flagged status.
+- Backend authorization remains the source of truth. Frontend route guards are for navigation and UX only.
+
+## Integration dependency
+
+Live login and data workflows require a reachable backend and working database connection. The frontend build and local logic tests do not require database access. Person 3 should verify end-to-end workflows with valid test accounts and backend connectivity.
