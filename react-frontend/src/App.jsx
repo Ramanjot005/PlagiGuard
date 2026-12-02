@@ -1,0 +1,113 @@
+import { Link, Navigate, Route, Routes, useNavigate } from 'react-router-dom'
+import Navbar from './components/Navbar.jsx'
+import ProtectedRoute from './components/ProtectedRoute.jsx'
+import { getDashboardPath, useAuth } from './context/auth.js'
+import Assignments from './pages/Assignments.jsx'
+import InstructorDashboard from './pages/InstructorDashboard.jsx'
+import Login from './pages/Login.jsx'
+import SimilarityReport from './pages/SimilarityReport.jsx'
+import StudentDashboard from './pages/StudentDashboard.jsx'
+import SubmitAssignment from './pages/SubmitAssignment.jsx'
+
+const ROLE_LINKS = {
+  student: [
+    { to: '/student', label: 'Dashboard', end: true },
+    { to: '/assignments', label: 'Assignments' },
+  ],
+  instructor: [
+    { to: '/instructor', label: 'Dashboard', end: true },
+    { to: '/assignments', label: 'Assignments' },
+  ],
+}
+
+function NotFound() {
+  const { isAuthenticated, user } = useAuth()
+  const returnPath = isAuthenticated ? getDashboardPath(user.role) : '/login'
+
+  return (
+    <main className="pg-page-placeholder">
+      <h1>Page not found</h1>
+      <p>The page you requested does not exist.</p>
+      <Link to={returnPath}>Return to PlagiGuard</Link>
+    </main>
+  )
+}
+
+export default function App() {
+  const { user, logout } = useAuth()
+  const navigate = useNavigate()
+  const homePath = user ? getDashboardPath(user.role) : '/login'
+  const links = user ? ROLE_LINKS[user.role] : []
+
+  function handleLogout() {
+    logout()
+    navigate('/login', { replace: true })
+  }
+
+  return (
+    <>
+      <Navbar
+        user={user}
+        links={links}
+        onLogout={user ? handleLogout : undefined}
+        brandTo={homePath}
+        signupTo={null}
+      />
+
+      <Routes>
+        <Route path="/" element={<Navigate to={homePath} replace />} />
+        <Route
+          path="/login"
+          element={
+            user ? (
+              <Navigate to={getDashboardPath(user.role)} replace />
+            ) : (
+              <Login />
+            )
+          }
+        />
+        <Route
+          path="/student"
+          element={
+            <ProtectedRoute allowedRoles={['student']}>
+              <StudentDashboard />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/instructor"
+          element={
+            <ProtectedRoute allowedRoles={['instructor']}>
+              <InstructorDashboard />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/assignments"
+          element={
+            <ProtectedRoute allowedRoles={['student', 'instructor']}>
+              <Assignments />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/submit/:id"
+          element={
+            <ProtectedRoute allowedRoles={['student']}>
+              <SubmitAssignment />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/report/:id"
+          element={
+            <ProtectedRoute allowedRoles={['instructor']}>
+              <SimilarityReport />
+            </ProtectedRoute>
+          }
+        />
+        <Route path="*" element={<NotFound />} />
+      </Routes>
+    </>
+  )
+}

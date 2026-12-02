@@ -14,4 +14,6 @@ npm-debug.log*
 backend/uploads/*
 !backend/uploads/.gitkeep
 
+backend-backup/
+
 desktop.ini
