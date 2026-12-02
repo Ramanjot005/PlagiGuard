@@ -1,6 +1,7 @@
 const express = require("express");
 const mongoose = require("mongoose");
-
+const upload = require("../services/upload/uploadMiddleware");
+const processUploadedFile = require("../services/upload/processUploadedFile");
 const {
   createSubmission,
   getMySubmissions,
@@ -26,6 +27,8 @@ router.post(
   "/",
   protect,
   authorizeRoles("student"),
+  upload.single("file"),
+  processUploadedFile,
   createSubmission
 );
 
