@@ -90,11 +90,14 @@ async function analyzeSubmission(submissionId) {
         n
     );
 
-    // Only compare against submissions belonging to different students
-    const others = await Submission.find({
-        _id: { $ne: current._id },
-        student: { $ne: current.student }
-    }).select("_id student text maxSimilarity status");
+    // Only compare against submissions in the same assignment from different students
+    const others = current.assignment
+        ? await Submission.find({
+            _id: { $ne: current._id },
+            assignment: current.assignment,
+            student: { $ne: current.student }
+        }).select("_id student text maxSimilarity status")
+        : [];
 
     let bestMatch = null;
     let bestScore = 0;
@@ -210,6 +213,9 @@ async function getPairwiseComparisons(assignmentIds = null) {
             const second = submissions[j];
 
             if (
+                !first.assignment ||
+                !second.assignment ||
+                String(first.assignment) !== String(second.assignment) ||
                 String(first.student) === String(second.student)
             ) {
                 continue;
@@ -281,7 +287,12 @@ async function reanalyzeAllSubmissions() {
             }
 
             const other = submissions[j];
-            if (String(current.student) === String(other.student)) {
+            if (
+                !current.assignment ||
+                !other.assignment ||
+                String(current.assignment) !== String(other.assignment) ||
+                String(current.student) === String(other.student)
+            ) {
                 continue;
             }
 
