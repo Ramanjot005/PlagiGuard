@@ -4,15 +4,24 @@ node_modules/
 .env
 .env.*
 !.env.example
-backend/.env
-backend/.env.*
-!backend/.env.example
+CE2/.env
+CE2/.env.*
+!CE2/.env.example
+react-frontend/.env
+react-frontend/.env.*
+!react-frontend/.env.example
+
+react-frontend/dist/
+react-frontend/dist-ssr/
+
+/docs/
+/tests/
 
 *.log
 npm-debug.log*
 
-backend/uploads/*
-!backend/uploads/.gitkeep
+CE2/uploads/*
+!CE2/uploads/.gitkeep
 
 backend-backup/
 

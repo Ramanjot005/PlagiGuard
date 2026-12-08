@@ -2,110 +2,135 @@
 
 ## Plagiarism & Similarity Detection Platform for Academic Integrity
 
-PlagiGuard is a full-stack academic assignment management and similarity detection platform built with a **Node.js/Express backend, MongoDB database, and a responsive HTML5, CSS3, and Vanilla JavaScript frontend**.
+PlagiGuard is a full-stack academic assignment management and similarity detection platform with separate **Student** and **Instructor** workspaces.
 
-It provides separate **Student** and **Instructor** workspaces:
-* **Students** can register, log in, view coursework, submit assignments (typed or text file upload), review similarity scores and flagged statuses, and view instructor marks and feedback.
-* **Instructors** can create, edit, and delete coursework, view submission reports, inspect pairwise similarity matrices/heatmaps, review side-by-side matching passages, configure similarity analysis thresholds, and record marks and feedback.
+- **Students** can register, log in, browse coursework, submit assignments (typed text or `.pdf` / `.docx` / `.txt` file upload), review similarity scores and matching n-grams, and view instructor marks and feedback.
+- **Instructors** can create, edit, and delete assignments, inspect assignment-scoped similarity reports with threshold filtering and pagination, review individual submissions and matching passages, configure similarity engine settings, and record marks and feedback.
 
-Similarity detection uses **text normalization, tokenization, N-gram generation, and Jaccard similarity calculation**, with automatic background re-analysis and cross-submission comparison.
+Similarity detection uses **text normalization, tokenization, N-gram generation, and Jaccard similarity calculation**, with assignment-scoped, cross-student comparison and persisted MongoDB similarity reports.
 
 ---
 
-## 1. System Architecture
+## 1. Project Folder Structure
 
 ```text
-┌────────────────────────────────────────────────────────┐
-│                   Frontend Client                      │
-│     (HTML5, CSS3, Vanilla JS, API Client, Fetch)       │
-│                  Dev Server: Port 8080                 │
-└───────────────────────────┬────────────────────────────┘
-                            │ HTTP / JSON REST APIs
-                            │ Authorization: Bearer <JWT>
-┌───────────────────────────▼────────────────────────────┐
-│                    Express Backend                     │
-│               (Node.js REST API Server)                │
-│                      Port: 5000                        │
-├────────────────────────────────────────────────────────┤
-│ • Auth & Role Middleware (protect, authorizeRoles)     │
-│ • Assignment Controller (CRUD, ownership validation)   │
-│ • Submission Controller (Upload, Reports, Grading)     │
-│ • Similarity Engine (Tokenize, N-Grams, Jaccard)       │
-│ • Settings & Profile Controllers                       │
-└───────────────────────────┬────────────────────────────┘
-                            │ Mongoose ODM
-┌───────────────────────────▼────────────────────────────┐
-│                    MongoDB Database                    │
-│             (MongoDB Atlas or Local MongoDB)           │
-│   Collections: users, assignments, submissions,        │
-│                settings                                │
-└────────────────────────────────────────────────────────┘
+PlagiGuard/
+├── CE1/              # Vanilla HTML5, CSS3, JavaScript frontend + REST API client
+├── CE2/              # Node.js, Express, MongoDB (Mongoose) MVC backend & all API endpoints
+├── react-frontend/   # Functional React 19 + Vite frontend converted from CE1
+├── README.md         # Main project documentation
+└── .gitignore        # Git ignore rules
 ```
 
----
-
-## 2. Technologies Used
-
-### Backend
-* **Node.js** (v18+) — runtime environment
-* **Express.js** (v5) — RESTful API framework
-* **MongoDB & Mongoose** (v9) — document database and object data modeling
-* **jsonwebtoken (JWT)** — stateless authentication and role-based session management
-* **bcryptjs** — secure 12-round salted password hashing
-* **cors** & **dotenv** — cross-origin resource sharing and environment configuration
-
-### Frontend
-* **HTML5** — semantic page structure and accessible forms
-* **CSS3** — responsive layout, custom dashboard grids, glassmorphism, themes (dark/light), animations
-* **Vanilla JavaScript (ES6+)** — API integration, DOM manipulation, real-time client-side word count, modal dialogs
+### Module Overview
+- **`CE1/`** — Original multi-page HTML, CSS, and Vanilla JS application (`html/`, `student/`, `instructor/`, `css/`, `js/`, `assets/`) integrated with the backend REST API (`CE1/js/api.js`, `CE1/js/app.js`) for persistent data storage.
+- **`CE2/`** — Express v5 + Mongoose v9 REST backend structured with MVC folders (`config/`, `models/`, `controllers/`, `routes/`, `middleware/`, `services/`), file upload extraction (`pdfjs-dist`, `mammoth`, `file-type`, `multer`), similarity engine (`similarityService.js`), and automated test suites (`runTests.js`, `testSimilarity.js`).
+- **`react-frontend/`** — React 19 + Vite + React Router v7 + Axios + Bootstrap 5 single-page application (`src/components/`, `src/context/`, `src/pages/`, `src/services/`, `src/styles/`, `src/utils/`, `tests/`).
 
 ---
 
-## 3. Core API Endpoints
+## 2. System Architecture & Technologies
 
-### Authentication (`/api/auth`)
+```text
+┌─────────────────────────────────────────────────────────────┐
+│                    Frontend Clients                         │
+│ CE1/ (HTML5, CSS3, Vanilla JS) | react-frontend/ (React+Vite)│
+│        Port 8080 (static)      |       Port 5173 (Vite)     │
+└──────────────────────────────┬──────────────────────────────┘
+                               │ HTTP / JSON & Multipart REST APIs
+                               │ Authorization: Bearer <JWT>
+┌──────────────────────────────▼──────────────────────────────┐
+│                 CE2/ Express MVC Backend                    │
+│                 (Node.js REST API Server)                   │
+│                         Port: 5000                          │
+├─────────────────────────────────────────────────────────────┤
+│ • Auth & Role Middleware (protect, authorizeRoles)          │
+│ • Upload Pipeline (multer, fileValidator, textExtractor)    │
+│ • Assignment & Similarity Report Controller                 │
+│ • Submission & Grading Controller                           │
+│ • Similarity Engine (Tokenize, N-Grams, Jaccard)            │
+│ • Settings & Profile Controllers                            │
+└──────────────────────────────┬──────────────────────────────┘
+                               │ Mongoose ODM
+┌──────────────────────────────▼──────────────────────────────┐
+│                     MongoDB Database                        │
+│              (MongoDB Atlas or Local MongoDB)               │
+│  Collections: users, assignments, submissions,              │
+│    settings, similarityreports, similarityreportpairs       │
+└─────────────────────────────────────────────────────────────┘
+```
+
+### Technologies Used
+- **CE1 (Vanilla Frontend):** HTML5, CSS3, Vanilla JavaScript (ES6+), Fetch API.
+- **CE2 (Backend):** Node.js (v18+), Express.js (v5), MongoDB & Mongoose (v9), `jsonwebtoken`, `bcryptjs`, `multer`, `file-type`, `pdfjs-dist`, `mammoth`, `cors`, `dotenv`.
+- **react-frontend (React Frontend):** React 19, Vite 8, React Router DOM 7, Axios, Bootstrap 5, `oxlint`, `node --test`.
+
+---
+
+## 3. Backend API Overview (`CE2/`)
+
+### Health & Diagnostics
 | Method | Endpoint | Access | Description |
 | :--- | :--- | :--- | :--- |
-| `POST` | `/api/auth/register` | Public | Register a new student account ($\ge 8$ char password required) |
-| `POST` | `/api/auth/login` | Public | Authenticate user, returns 1-day signed JWT |
-| `GET` | `/api/auth/profile` | Authenticated | Retrieve authenticated user profile |
-| `PATCH` | `/api/auth/profile` | Authenticated | Update user display name and profile image |
+| `GET` | `/api/health` | Public | Verify server health |
+| `GET` | `/api/protected` | Authenticated | Verify JWT protection |
+| `GET` | `/api/student/dashboard` | Student | Student role-guard check |
+| `GET` | `/api/instructor/dashboard` | Instructor | Instructor role-guard check |
 
-### Coursework & Assignments (`/api/assignments`)
+### Authentication & Profile (`/api/auth`)
+| Method | Endpoint | Access | Description |
+| :--- | :--- | :--- | :--- |
+| `POST` | `/api/auth/register` | Public | Register a new student account (password $\ge 8$ chars) |
+| `POST` | `/api/auth/login` | Public | Authenticate user and return 1-day signed JWT |
+| `GET` | `/api/auth/profile` | Authenticated | Get authenticated user profile |
+| `PATCH` | `/api/auth/profile` | Authenticated | Update display `name` and `profileImageUrl` |
+
+### Assignments & Reports (`/api/assignments`)
 | Method | Endpoint | Access | Description |
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/assignments` | Authenticated | List assignments (students see all; instructors see own) |
-| `POST` | `/api/assignments` | Instructor | Create new assignment (title, course, dueDate, maxMarks, minWords) |
+| `GET` | `/api/assignments/:id` | Authenticated | Fetch single assignment details |
+| `POST` | `/api/assignments` | Instructor | Create assignment (`title`, `course`, `description`, `dueDate`, `maxMarks`, `minWords`) |
+| `PUT` | `/api/assignments/:id` | Instructor (Owner) | Update own assignment |
+| `DELETE` | `/api/assignments/:id` | Instructor (Owner) | Delete own empty assignment |
+| `GET` | `/api/assignments/:id/similarity-report` | Instructor (Owner) | Get or refresh persisted assignment-wise similarity report (`allPage`, `allLimit`, `flaggedPage`, `flaggedLimit`, `refresh`) |
 
-### Submissions & Similarity (`/api/submissions`)
+### Submissions & Grading (`/api/submissions`)
 | Method | Endpoint | Access | Description |
 | :--- | :--- | :--- | :--- |
-| `POST` | `/api/submissions` | Student | Submit assignment text; runs automatic similarity analysis |
-| `GET` | `/api/submissions/my` | Student | Retrieve student's own submission history |
+| `POST` | `/api/submissions` | Student | Submit text (`application/json`) or `.pdf`/`.docx`/`.txt` file (`multipart/form-data`); runs similarity analysis |
+| `GET` | `/api/submissions/my` | Student | List logged-in student's submissions |
+| `GET` | `/api/submissions/reports` | Instructor | List submissions and pairwise comparisons for instructor's assignments |
+| `GET` | `/api/submissions/reports/pairwise` | Instructor | List pairwise comparisons across instructor's assignments |
+| `GET` | `/api/submissions/assignment/:assignmentId` | Instructor (Owner) | List submissions for a specific assignment |
+| `GET` | `/api/submissions/:id` | Student (Own) / Instructor (Owner) | Fetch submission text, matching n-grams, and analysis |
+| `PATCH` | `/api/submissions/:id` | Student (Owner) | Update ungraded submission text/filename and re-analyze |
+| `PATCH` | `/api/submissions/:id/grade` | Instructor (Owner) | Record `marks`, `feedback`, `status`, and `markedAt` |
 
+### Similarity Settings (`/api/settings`)
+| Method | Endpoint | Access | Description |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/settings` | Authenticated | Retrieve global similarity configuration |
+| `PUT` | `/api/settings` | Instructor | Update `ngramSize`, `similarityThreshold`, `minimumMatchingNGrams`, `minimumWords` and recalculate submissions/reports |
 
+---
 
 ## 4. Similarity Detection Algorithm
 
 ```text
-Student Submission Text
+Student Submission Text (typed or extracted from PDF/DOCX/TXT)
           ↓
-     Tokenization
-(lowercase, strip non-alphanumeric, split whitespace)
+     Tokenization  (lowercase, strip non-alphanumeric, split whitespace)
           ↓
-   N-Gram Generation
-(sliding window of N words, default N = 3)
+   N-Gram Generation  (unique sliding windows of N words; default N = 3)
           ↓
-  Pairwise Comparison
-(compare against existing student submissions)
+  Assignment-Scoped Pairwise Comparison  (same assignment, different students)
           ↓
-   Jaccard Similarity
-J(A, B) = |A ∩ B| / |A ∪ B| × 100%
+   Jaccard Similarity  J(A, B) = |A ∩ B| / |A ∪ B| × 100%
           ↓
-    Threshold Check
-(score ≥ threshold AND shared n-grams ≥ minimum matching)
+    Threshold Check  (score ≥ similarityThreshold AND shared n-grams ≥ minimumMatchingNGrams)
           ↓
-Flagged / Clear Status + Bidirectional Update
+Flagged / Submitted Status + Persisted SimilarityReport
 ```
 
 ---
@@ -113,95 +138,88 @@ Flagged / Clear Status + Bidirectional Update
 ## 5. Prerequisites & Environment Setup
 
 ### Prerequisites
-* **Node.js** (v18.0.0 or higher)
-* **npm** (v9.0.0 or higher)
-* **MongoDB** (Local instance or MongoDB Atlas connection URI)
+- **Node.js** `v18+` and **npm** `v9+`
+- **MongoDB** (MongoDB Atlas URI or local MongoDB instance)
 
-### Configuration
-1. Navigate to the `backend/` directory.
-2. Ensure `.env` exists by copying `.env.example`:
-   ```bash
-   cp .env.example .env
-   ```
-3. Update `.env` with your configuration:
+### Environment Files
+1. **Backend (`CE2/.env`):** Copy `CE2/.env.example` to `CE2/.env` and configure:
    ```env
    PORT=5000
-   MONGODB_URI=mongodb+srv://<username>:<password>@cluster.mongodb.net/plagiguard?retryWrites=true&w=majority
-   JWT_SECRET=your_secure_development_jwt_secret_key_minimum_32_chars
+   MONGODB_URI=mongodb://127.0.0.1:27017/plagiguard
+   JWT_SECRET=your_secure_jwt_secret_key
+   TEST_INSTRUCTOR_PASSWORD=your_test_instructor_password
    ```
-   *(Never commit `.env` containing production credentials to source control).*
+2. **React Frontend (`react-frontend/.env`):** Copy `react-frontend/.env.example` to `react-frontend/.env` and configure:
+   ```env
+   VITE_API_BASE_URL=http://localhost:5000/api
+   ```
+*(Never commit `.env` files or credentials to version control.)*
 
 ---
 
-## 6. How to Run
+## 6. Installation & Run Commands
 
-### Step 1: Install Backend Dependencies
+### 1. Run `CE2/` (Backend API)
 ```bash
-cd backend
+cd CE2
 npm install
-```
-
-### Step 2: Seed an Instructor Account
-Public registration creates student accounts for academic integrity. To provision an authorized instructor account, set `TEST_INSTRUCTOR_PASSWORD` in your environment (or `backend/.env`) and run:
-```bash
-cd backend
-TEST_INSTRUCTOR_PASSWORD="<your_test_instructor_password>" node createInstructor.js
-```
-*(In PowerShell: `$env:TEST_INSTRUCTOR_PASSWORD="<your_test_instructor_password>"; node createInstructor.js`. The script creates or updates `testinstructor@plagiguard.local` without printing the password).*
-
-### Step 3: Start the Backend Server
-```bash
-cd backend
+# Optional: seed test instructor account using TEST_INSTRUCTOR_PASSWORD from env / CE2/.env
+node createInstructor.js
+# Start server (http://localhost:5000)
+npm start
+# Or development watch mode:
 npm run dev
 ```
-The backend server runs at `http://localhost:5000`. You can verify health via `http://localhost:5000/api/health`.
 
-### Step 4: Start the Frontend
-From the project root:
+### 2. Run `react-frontend/` (React + Vite Frontend)
 ```bash
-# Using Python
-python -m http.server 8080
+cd react-frontend
+npm install
+# Start Vite dev server (http://localhost:5173)
+npm run dev
+# Or build production bundle into react-frontend/dist/:
+npm run build
+```
 
-# Or using npx serve / http-server
+### 3. Run `CE1/` (Vanilla HTML/CSS/JS Frontend)
+From the project root (`PlagiGuard/`):
+```bash
+python -m http.server 8080
+# Or:
 npx serve -l 8080 .
 ```
-Access the application at `http://localhost:8080/frontend/html/index.html` or `http://localhost:8080/frontend/html/login.html`.
+Open `http://localhost:8080/CE1/html/index.html` or `http://localhost:8080/CE1/html/login.html`.
 
 ---
 
-## 7. Running Automated Tests
+## 7. Testing Instructions
 
-PlagiGuard includes a comprehensive test suite testing unit algorithms, authentication, role barriers, ownership scoping, assignment CRUD, submissions, similarity detection, grading, settings, and error handling.
-
-To run the automated test suite:
+### `CE2/` Backend Tests
+With MongoDB reachable and the `CE2` server running on `http://localhost:5000` (and `testinstructor@plagiguard.local` seeded):
 ```bash
-cd backend
+cd CE2
 npm test
 ```
+To run the standalone similarity scoping test suite:
+```bash
+cd CE2
+node testSimilarity.js
+```
 
-The test runner:
-1. Connects to MongoDB safely.
-2. Runs unit and endpoint integration checks.
-3. Automatically deletes only its own temporary test records on completion.
-4. Leaves existing student, instructor, assignment, and grade records intact.
+### `react-frontend/` React Frontend Checks
+```bash
+cd react-frontend
+npm run lint
+npm test
+npm run build
+```
 
 ---
 
 ## 8. Security & Data Protection Features
 
-* **JWT Verification:** All protected routes require a signed `Bearer` token with user existence checks in MongoDB.
-* **Role-Based Authorization:** Strict middleware guards separate Student routes from Instructor administrative tools.
-* **IDOR Protection:** Students can only view their own submissions; cross-student access attempts return HTTP 403.
-* **Instructor Ownership Scoping:** Instructors can only update, delete, or grade submissions for assignments they personally created.
-* **Tamper Prevention:** Submission text cannot be edited by instructors, and students cannot mutate submissions that have already been graded.
-* **Input Validation & Sanitization:** Strict bounds checking on marks, word count, email syntax, password length, and MongoDB ObjectIds.
-* **Information Leak Prevention:** Passwords use salted hashes (`select: false`); malformed requests and unhandled errors return clean JSON without exposing stack traces or environment variables.
-
----
-
-## Project Information
-
-**Project:** PlagiGuard
-**Domain:** Academic Integrity & Assignment Similarity Detection
-**Architecture:** Full-Stack (Node.js/Express REST API + MongoDB + Vanilla JS Client)
-**Port Configuration:** Backend `5000`, Frontend `8080`
+- **JWT Authentication:** Protected endpoints verify signed `Bearer` tokens and confirm the user still exists in MongoDB.
+- **Role-Based Authorization:** `authorizeRoles` separates `student` and `instructor` actions across routes.
+- **IDOR & Ownership Scoping:** Students can access only their own submissions; instructors can modify, delete, view reports for, or grade only assignments they created.
+- **Tamper Prevention:** Instructors cannot edit submission text; students cannot modify submissions once graded.
+- **Validated Uploads & Input Bounds:** Uploaded `.pdf`, `.docx`, and `.txt` files are validated by extension, MIME type, magic bytes, and size ($\le 10$ MB), returning clean JSON `400`/`413` responses without leaking stack traces.
