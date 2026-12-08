@@ -2,31 +2,31 @@
 // PlagiGuard UI - Navigation and Shared Functions
 // ============================================
 
-// Find the frontend root correctly from any page.
+// Find the CE1 frontend root correctly from any page.
 function pgBasePath() {
     const path = window.location.pathname;
-    const marker = '/frontend/';
-    const index = path.indexOf(marker);
-
-    if (index !== -1) {
-        return path.substring(0, index + '/frontend'.length);
+    for (const marker of ['/CE1/', '/frontend/']) {
+        const index = path.indexOf(marker);
+        if (index !== -1) {
+            return path.substring(0, index + marker.length - 1);
+        }
     }
 
-    // Fallback for a page served directly from frontend.
+    // Fallback for a page served directly from CE1.
     return '';
 }
 
-// Public pages are inside frontend/html/
+// Public pages are inside CE1/html/
 function pgPublicHref(file) {
     return `${pgBasePath()}/html/${file}`;
 }
 
-// Student pages are inside frontend/student/
+// Student pages are inside CE1/student/
 function pgStudentHref(file) {
     return `${pgBasePath()}/student/${file}`;
 }
 
-// Instructor pages are inside frontend/instructor/
+// Instructor pages are inside CE1/instructor/
 function pgInstructorHref(file) {
     return `${pgBasePath()}/instructor/${file}`;
 }

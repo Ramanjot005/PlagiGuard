@@ -465,8 +465,10 @@
         try {
             settings = PG.getSettings();
 
-            // app.js manages the authentication token.
-            const result = await PG.fetchMySubmissions();
+            // Use the authenticated backend API when a token exists; otherwise load Phase 1 localStorage submissions.
+            const result = PG.getAuthToken()
+                ? await PG.fetchMySubmissions()
+                : PG.getStudentSubmissions(student.id);
 
             const list = Array.isArray(result)
                 ? result

@@ -898,9 +898,22 @@ window.location.href =
             matchingNgrams: []
         }));
 
+        const getAsgId = sub =>
+            String(sub.assignmentId || sub.assignment?._id || sub.assignment?.id || sub.assignment || "");
+
         for (let i = 0; i < updated.length; i++) {
+            const firstAssignment = getAsgId(updated[i]);
+            if (!firstAssignment) {
+                continue;
+            }
+
             for (let j = i + 1; j < updated.length; j++) {
-                if (updated[i].studentId === updated[j].studentId) {
+                const secondAssignment = getAsgId(updated[j]);
+                if (
+                    !secondAssignment ||
+                    firstAssignment !== secondAssignment ||
+                    String(updated[i].studentId) === String(updated[j].studentId)
+                ) {
                     continue;
                 }
 
