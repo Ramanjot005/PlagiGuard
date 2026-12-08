@@ -446,6 +446,7 @@ const gradeSubmission = async (req, res) => {
       typeof feedback === "string" ? feedback.trim() : ""
     );
     submission.status = status || "graded";
+    submission.markedAt = new Date();
 
     await submission.save();
 

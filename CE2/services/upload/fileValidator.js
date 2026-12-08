@@ -1,28 +1,35 @@
 
 const path = require("path");
 
+function createUploadError(message, statusCode = 400) {
+  const error = new Error(message);
+  error.statusCode = statusCode;
+  error.expose = true;
+  return error;
+}
+
 async function validateUploadedFile(file) {
   if (!file || !file.buffer) {
-    throw new Error("Please upload a file.");
+    throw createUploadError("Please upload a file.");
   }
 
   if (file.size > 10 * 1024 * 1024) {
-    throw new Error("File size cannot exceed 10 MB.");
+    throw createUploadError("File size cannot exceed 10 MB.", 413);
   }
 
-  const extension = path.extname(file.originalname).toLowerCase();
+  const extension = path.extname(file.originalname || "").toLowerCase();
 
   const allowedExtensions = [".pdf", ".docx", ".txt"];
 
   if (!allowedExtensions.includes(extension)) {
-    throw new Error("Only PDF, DOCX and TXT files are supported.");
+    throw createUploadError("Only PDF, DOCX and TXT files are supported.");
   }
 
   if (extension === ".txt") {
     const text = file.buffer.toString("utf8");
 
     if (text.includes("\u0000")) {
-      throw new Error("Invalid TXT file.");
+      throw createUploadError("Invalid TXT file.");
     }
 
     return true;
@@ -37,7 +44,7 @@ async function validateUploadedFile(file) {
       detected.mime !== "application/pdf" ||
       !file.buffer.subarray(0, 1024).includes(Buffer.from("%PDF-"))
     ) {
-      throw new Error("Invalid PDF file.");
+      throw createUploadError("Invalid PDF file.");
     }
   }
 
@@ -47,7 +54,7 @@ async function validateUploadedFile(file) {
       detected.mime !== "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ||
       file.buffer.subarray(0, 2).toString() !== "PK"
     ) {
-      throw new Error("Invalid DOCX file.");
+      throw createUploadError("Invalid DOCX file.");
     }
   }
 

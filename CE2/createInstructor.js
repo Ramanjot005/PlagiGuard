@@ -10,7 +10,7 @@ const User = require("./models/User");
 async function createInstructor() {
   try {
     if (!process.env.MONGODB_URI) {
-      throw new Error("MONGODB_URI is missing from backend/.env");
+      throw new Error("MONGODB_URI is missing from CE2/.env");
     }
 
     const email = "testinstructor@plagiguard.local";
@@ -18,7 +18,7 @@ async function createInstructor() {
 
     if (!password || typeof password !== "string" || !password.trim()) {
       throw new Error(
-        "TEST_INSTRUCTOR_PASSWORD is missing from environment or backend/.env"
+        "TEST_INSTRUCTOR_PASSWORD is missing from environment or CE2/.env"
       );
     }
 

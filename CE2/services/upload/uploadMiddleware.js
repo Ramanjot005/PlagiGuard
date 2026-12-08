@@ -25,9 +25,10 @@ const upload = multer({
       !allowedExtensions.includes(extension) ||
       !allowedMimeTypes.includes(file.mimetype)
     ) {
-      return cb(
-        new Error("Only PDF, DOCX and TXT files are allowed.")
-      );
+      const error = new Error("Only PDF, DOCX and TXT files are allowed.");
+      error.statusCode = 400;
+      error.expose = true;
+      return cb(error);
     }
 
     cb(null, true);

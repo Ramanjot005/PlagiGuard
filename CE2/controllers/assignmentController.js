@@ -9,6 +9,29 @@ const {
   isAssignmentReportStale
 } = require("../services/similarityService");
 
+function parseOptionalMinWords(value) {
+  if (
+    value === undefined ||
+    value === null ||
+    (typeof value === "string" && !value.trim())
+  ) {
+    return { valid: true, value: null };
+  }
+
+  const isNumericOrString =
+    typeof value === "number" || typeof value === "string";
+  const parsed = isNumericOrString ? Number(value) : Number.NaN;
+
+  if (!Number.isInteger(parsed) || parsed < 5 || parsed > 5000) {
+    return {
+      valid: false,
+      message: "Minimum words must be an integer between 5 and 5000"
+    };
+  }
+
+  return { valid: true, value: parsed };
+}
+
 // List assignments.
 // Students can see all assignments.
 // Instructors can see only their own assignments.
@@ -90,6 +113,14 @@ const createAssignment = async (req, res) => {
       });
     }
 
+    const parsedMinWords = parseOptionalMinWords(minWords);
+    if (!parsedMinWords.valid) {
+      return res.status(400).json({
+        success: false,
+        message: parsedMinWords.message
+      });
+    }
+
     const assignment = await Assignment.create({
       title: title.trim(),
       course: course.trim(),
@@ -97,7 +128,7 @@ const createAssignment = async (req, res) => {
         typeof description === "string" ? description.trim() : "",
       dueDate: dueDate || null,
       maxMarks: maxMarks ?? 100,
-      minWords: minWords && Number.isInteger(Number(minWords)) && Number(minWords) >= 5 ? Number(minWords) : null,
+      minWords: parsedMinWords.value,
       createdBy: req.user.id
     });
 
@@ -152,7 +183,8 @@ const updateAssignment = async (req, res) => {
       "course",
       "description",
       "dueDate",
-      "maxMarks"
+      "maxMarks",
+      "minWords"
     ];
 
     const updates = {};
@@ -241,6 +273,18 @@ const updateAssignment = async (req, res) => {
         success: false,
         message: "Maximum marks must be a number greater than or equal to 1"
       });
+    }
+
+    if (updates.minWords !== undefined) {
+      const parsedMinWords = parseOptionalMinWords(updates.minWords);
+      if (!parsedMinWords.valid) {
+        return res.status(400).json({
+          success: false,
+          message: parsedMinWords.message
+        });
+      }
+
+      updates.minWords = parsedMinWords.value;
     }
 
     Object.assign(assignment, updates);
