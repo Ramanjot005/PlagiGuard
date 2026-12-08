@@ -3,7 +3,13 @@ import { Link, useParams } from 'react-router-dom'
 import ErrorMessage from '../components/ErrorMessage.jsx'
 import Loading from '../components/Loading.jsx'
 import SubmissionForm from '../components/SubmissionForm.jsx'
-import { fetchAssignment, fetchSettings, getApiErrorMessage, submitAssignment } from '../services/api.js'
+import {
+  fetchAssignment,
+  fetchSettings,
+  getApiErrorMessage,
+  submitAssignment,
+  submitAssignmentFile,
+} from '../services/api.js'
 
 function formatDate(value) {
   if (!value) return 'No deadline'
@@ -23,6 +29,7 @@ export default function SubmitAssignment() {
   const [errorState, setErrorState] = useState(null)
   const [success, setSuccess] = useState('')
   const [warning, setWarning] = useState('')
+  const [submittedRecord, setSubmittedRecord] = useState(null)
   const [reloadKey, setReloadKey] = useState(0)
   const error = errorState?.id === id ? errorState.message : ''
 
@@ -40,6 +47,7 @@ export default function SubmitAssignment() {
         setErrorState(null)
         setSuccess('')
         setWarning('')
+        setSubmittedRecord(null)
       })
       .catch((requestError) => {
         if (!controller.signal.aborted) {
@@ -58,6 +66,7 @@ export default function SubmitAssignment() {
     setErrorState(null)
     setSuccess('')
     setWarning('')
+    setSubmittedRecord(null)
 
     try {
       const response = await submitAssignment({
@@ -67,6 +76,28 @@ export default function SubmitAssignment() {
       })
       setSuccess(response.message || 'Submission received successfully.')
       if (response.warning) setWarning(response.warning)
+      setSubmittedRecord(response.submission || null)
+      return true
+    } catch (requestError) {
+      setErrorState({ id, message: getApiErrorMessage(requestError) })
+      return false
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  async function handleFileSubmit(file) {
+    setSubmitting(true)
+    setErrorState(null)
+    setSuccess('')
+    setWarning('')
+    setSubmittedRecord(null)
+
+    try {
+      const response = await submitAssignmentFile(id, file)
+      setSuccess(response.message || 'File submission received successfully.')
+      if (response.warning) setWarning(response.warning)
+      setSubmittedRecord(response.submission || null)
       return true
     } catch (requestError) {
       setErrorState({ id, message: getApiErrorMessage(requestError) })
@@ -111,19 +142,34 @@ export default function SubmitAssignment() {
         <span>Minimum: <strong>{minimumWords} words</strong></span>
         <span>Maximum marks: <strong>{assignment.maxMarks}</strong></span>
       </div>
-      {error && <ErrorMessage error={error} />}
-      {success && <div className="alert alert-success" role="status">{success}</div>}
-      {warning && <div className="alert alert-warning" role="status">{warning}</div>}
+      {error && <ErrorMessage className="mt-3" error={error} />}
+      {success && (
+        <div className="alert alert-success mt-3 d-flex align-items-center justify-content-between gap-3 flex-wrap" role="status">
+          <span>
+            {success}
+            {submittedRecord && (
+              <> · {submittedRecord.wordCount} words · Similarity: {Number(submittedRecord.maxSimilarity ?? 0).toFixed(1)}%</>
+            )}
+          </span>
+          {submittedRecord?._id && (
+            <Link className="btn btn-sm btn-success" to={`/submissions/${submittedRecord._id}`}>
+              View submission
+            </Link>
+          )}
+        </div>
+      )}
+      {warning && <div className="alert alert-warning mt-3" role="status">{warning}</div>}
       <section className="pg-section">
         <div className="pg-section-heading">
           <div>
             <h2>Submit your work</h2>
-            <p>Your text is sent to the backend for storage and similarity analysis.</p>
+            <p>Type your answer or upload a PDF, DOCX, or TXT file for similarity analysis.</p>
           </div>
         </div>
         <SubmissionForm
           key={id}
           minimumWords={minimumWords}
+          onFileSubmit={handleFileSubmit}
           onSubmit={handleSubmit}
           submitting={submitting}
         />

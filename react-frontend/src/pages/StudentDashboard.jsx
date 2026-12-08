@@ -120,13 +120,25 @@ export default function StudentDashboard() {
               <article className="pg-submission-row" key={submission._id}>
                 <div>
                   <strong>{submission.assignment?.title || 'Assignment'}</strong>
-                  <span>{submission.assignment?.course || 'Course not provided'}</span>
+                  <span>
+                    {submission.assignment?.course || 'Course not provided'}
+                    {submission.marks !== null && submission.marks !== undefined
+                      ? ` · Marks: ${submission.marks}/${submission.assignment?.maxMarks ?? 100}`
+                      : ' · Ungraded'}
+                  </span>
+                  {submission.feedback && (
+                    <span className="text-dark">Feedback: {submission.feedback}</span>
+                  )}
                 </div>
                 <div className="pg-submission-status">
                   <span className={`badge ${submission.flagged ? 'text-bg-danger' : 'text-bg-success'}`}>
                     {submission.status || (submission.flagged ? 'Flagged' : 'Submitted')}
                   </span>
+                  <span>{Number(submission.maxSimilarity ?? 0).toFixed(1)}% similarity</span>
                   <span>{submission.wordCount ?? 0} words</span>
+                  <Link className="btn btn-sm btn-outline-primary" to={`/submissions/${submission._id}`}>
+                    View
+                  </Link>
                 </div>
               </article>
             ))}

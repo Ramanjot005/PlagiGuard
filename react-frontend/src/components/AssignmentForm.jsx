@@ -1,6 +1,6 @@
 import { useState } from 'react'
 
-const INITIAL_VALUES = {
+const EMPTY_VALUES = {
   title: '',
   course: '',
   description: '',
@@ -9,8 +9,33 @@ const INITIAL_VALUES = {
   minWords: '',
 }
 
-export default function AssignmentForm({ onSubmit, submitting = false }) {
-  const [values, setValues] = useState(INITIAL_VALUES)
+function toFormValues(initialValues) {
+  if (!initialValues) return EMPTY_VALUES
+  return {
+    title: initialValues.title || '',
+    course: initialValues.course || '',
+    description: initialValues.description || '',
+    dueDate: initialValues.dueDate ? String(initialValues.dueDate).slice(0, 10) : '',
+    maxMarks:
+      initialValues.maxMarks !== undefined && initialValues.maxMarks !== null
+        ? String(initialValues.maxMarks)
+        : '100',
+    minWords:
+      initialValues.minWords !== undefined && initialValues.minWords !== null
+        ? String(initialValues.minWords)
+        : '',
+  }
+}
+
+export default function AssignmentForm({
+  initialValues = null,
+  onSubmit,
+  onCancel,
+  submitting = false,
+  submitLabel = 'Create assignment',
+  submittingLabel = 'Creating assignment...',
+}) {
+  const [values, setValues] = useState(() => toFormValues(initialValues))
 
   function updateField(event) {
     setValues((current) => ({ ...current, [event.target.name]: event.target.value }))
@@ -25,12 +50,11 @@ export default function AssignmentForm({ onSubmit, submitting = false }) {
       description: values.description.trim(),
       dueDate: values.dueDate || null,
       maxMarks: Number(values.maxMarks),
+      minWords: values.minWords ? Number(values.minWords) : null,
     }
 
-    if (values.minWords) assignment.minWords = Number(values.minWords)
-
-    const created = await onSubmit(assignment)
-    if (created) setValues(INITIAL_VALUES)
+    const ok = await onSubmit(assignment)
+    if (ok && !initialValues) setValues(EMPTY_VALUES)
   }
 
   return (
@@ -109,9 +133,21 @@ export default function AssignmentForm({ onSubmit, submitting = false }) {
           />
         </div>
       </div>
-      <button className="btn btn-primary mt-4" disabled={submitting} type="submit">
-        {submitting ? 'Creating assignment...' : 'Create assignment'}
-      </button>
+      <div className="d-flex gap-2 flex-wrap mt-4">
+        <button className="btn btn-primary" disabled={submitting} type="submit">
+          {submitting ? submittingLabel : submitLabel}
+        </button>
+        {onCancel && (
+          <button
+            className="btn btn-outline-secondary"
+            disabled={submitting}
+            onClick={onCancel}
+            type="button"
+          >
+            Cancel
+          </button>
+        )}
+      </div>
     </form>
   )
 }

@@ -18,6 +18,7 @@ export default function AssignmentCard({
   actionTo,
   actionLabel = 'Open assignment',
   status,
+  footer = null,
 }) {
   const displayedStatus = status || 'Available'
 
@@ -41,6 +42,10 @@ export default function AssignmentCard({
             <dt>Deadline</dt>
             <dd>{formatDate(assignment.dueDate)}</dd>
           </div>
+          <div>
+            <dt>Max marks</dt>
+            <dd>{assignment.maxMarks ?? 100}</dd>
+          </div>
           {assignment.minWords != null && (
             <div>
               <dt>Minimum words</dt>
@@ -48,10 +53,15 @@ export default function AssignmentCard({
             </div>
           )}
         </dl>
-        {actionTo && (
-          <Link className="btn btn-primary mt-3 align-self-start" to={actionTo}>
-            {actionLabel}
-          </Link>
+        {(actionTo || footer) && (
+          <div className="d-flex align-items-center flex-wrap gap-2 mt-3">
+            {actionTo && (
+              <Link className="btn btn-primary" to={actionTo}>
+                {actionLabel}
+              </Link>
+            )}
+            {footer}
+          </div>
         )}
       </div>
     </article>

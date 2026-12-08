@@ -4,7 +4,11 @@ import ErrorMessage from '../components/ErrorMessage.jsx'
 import Loading from '../components/Loading.jsx'
 import SimilarityPairTable from '../components/SimilarityPairTable.jsx'
 import ThresholdSlider from '../components/ThresholdSlider.jsx'
-import { fetchSimilarityReport, getApiErrorMessage } from '../services/api.js'
+import {
+  fetchAssignmentSubmissions,
+  fetchSimilarityReport,
+  getApiErrorMessage,
+} from '../services/api.js'
 import { filterPairsByThreshold } from '../utils/workflow.js'
 
 const PAGE_SIZE = 100
@@ -27,6 +31,7 @@ export default function SimilarityReport() {
   const { id } = useParams()
   const [assignment, setAssignment] = useState(null)
   const [report, setReport] = useState(null)
+  const [submissions, setSubmissions] = useState([])
   const [pairs, setPairs] = useState([])
   const [threshold, setThreshold] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -42,16 +47,20 @@ export default function SimilarityReport() {
   useEffect(() => {
     const controller = new AbortController()
 
-    fetchSimilarityReport(
-      id,
-      { allPage: 1, allLimit: PAGE_SIZE, refresh: refreshKey ? 'true' : undefined },
-      { signal: controller.signal },
-    )
-      .then((response) => {
-        setAssignment(response.assignment)
-        setReport(response.report)
-        setPairs(response.report?.allPairs || [])
-        setHasMore(Boolean(response.report?.pagination?.allPairs?.hasMore))
+    Promise.all([
+      fetchSimilarityReport(
+        id,
+        { allPage: 1, allLimit: PAGE_SIZE, refresh: refreshKey ? 'true' : undefined },
+        { signal: controller.signal },
+      ),
+      fetchAssignmentSubmissions(id, { signal: controller.signal }),
+    ])
+      .then(([reportResponse, submissionList]) => {
+        setAssignment(reportResponse.assignment)
+        setReport(reportResponse.report)
+        setPairs(reportResponse.report?.allPairs || [])
+        setHasMore(Boolean(reportResponse.report?.pagination?.allPairs?.hasMore))
+        setSubmissions(submissionList)
         setLoadedId(id)
         setThreshold(0)
         setPage(1)
@@ -121,6 +130,7 @@ export default function SimilarityReport() {
 
   const totalPairs = report?.totalPairs ?? 0
   const totalSubmissions = report?.totalSubmissions ?? 0
+  const maxMarks = assignment?.maxMarks ?? 100
 
   return (
     <main className="pg-page">
@@ -131,17 +141,26 @@ export default function SimilarityReport() {
           <h1>Similarity report</h1>
           <p>{assignment.title}</p>
         </div>
-        <button
-          className="btn btn-outline-primary"
-          onClick={() => {
-            setErrorState(null)
-            setLoading(true)
-            setRefreshKey((key) => key + 1)
-          }}
-          type="button"
-        >
-          Refresh report
-        </button>
+        <div className="d-flex gap-2 flex-wrap">
+          <Link
+            className="btn btn-outline-secondary"
+            state={{ fromReport: `/report/${id}` }}
+            to="/settings"
+          >
+            Similarity settings
+          </Link>
+          <button
+            className="btn btn-outline-primary"
+            onClick={() => {
+              setErrorState(null)
+              setLoading(true)
+              setRefreshKey((key) => key + 1)
+            }}
+            type="button"
+          >
+            Refresh report
+          </button>
+        </div>
       </div>
 
       {error && <ErrorMessage error={error} />}
@@ -168,7 +187,11 @@ export default function SimilarityReport() {
       <section className="pg-section">
         <div className="pg-report-meta">
           <span>Generated: <strong>{formatDate(report?.generatedAt)}</strong></span>
-          <span>Backend threshold: <strong>{report?.similarityThreshold ?? '—'}%</strong></span>
+          <span>
+            Saved backend threshold: <strong>{report?.similarityThreshold ?? '—'}%</strong>{' '}
+            (<Link state={{ fromReport: `/report/${id}` }} to="/settings">change</Link>)
+          </span>
+          <span>N-gram size: <strong>{report?.ngramSize ?? '—'}</strong></span>
           <span>Assignment minimum words: <strong>{assignment.minWords ?? 'System default'}</strong></span>
         </div>
       </section>
@@ -177,7 +200,7 @@ export default function SimilarityReport() {
         <div className="pg-section-heading">
           <div>
             <h2>Submission pairs</h2>
-            <p>Similarity scores and flagged status are reported by the backend.</p>
+            <p>Click any submission ID to inspect text, matching n-grams, and assign grades.</p>
           </div>
         </div>
         <ThresholdSlider
@@ -203,6 +226,63 @@ export default function SimilarityReport() {
             >
               {loadingMore ? 'Loading pairs...' : 'Load more pairs'}
             </button>
+          </div>
+        )}
+      </section>
+
+      <section className="pg-section">
+        <div className="pg-section-heading">
+          <div>
+            <h2>Submissions &amp; grading ({submissions.length})</h2>
+            <p>Review individual student submissions and record marks and feedback.</p>
+          </div>
+        </div>
+
+        {submissions.length === 0 ? (
+          <div className="pg-empty-state">No students have submitted work for this assignment yet.</div>
+        ) : (
+          <div className="table-responsive pg-table-wrap">
+            <table className="table align-middle mb-0">
+              <thead>
+                <tr>
+                  <th scope="col">Student</th>
+                  <th scope="col">File</th>
+                  <th scope="col">Words</th>
+                  <th scope="col">Max similarity</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Marks</th>
+                  <th scope="col">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {submissions.map((sub) => (
+                  <tr key={sub._id}>
+                    <td>
+                      <div>{sub.student?.name || 'Unknown student'}</div>
+                      <small className="text-muted">{sub.student?.email || ''}</small>
+                    </td>
+                    <td>{sub.filename || 'submission.txt'}</td>
+                    <td>{sub.wordCount ?? 0}</td>
+                    <td><strong>{Number(sub.maxSimilarity ?? 0).toFixed(1)}%</strong></td>
+                    <td>
+                      <span className={`badge ${sub.flagged ? 'text-bg-danger' : 'text-bg-success'}`}>
+                        {sub.status || (sub.flagged ? 'flagged' : 'submitted')}
+                      </span>
+                    </td>
+                    <td>
+                      {sub.marks !== null && sub.marks !== undefined
+                        ? `${sub.marks} / ${maxMarks}`
+                        : 'Ungraded'}
+                    </td>
+                    <td>
+                      <Link className="btn btn-sm btn-outline-primary" to={`/submissions/${sub._id}`}>
+                        Inspect &amp; grade
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         )}
       </section>

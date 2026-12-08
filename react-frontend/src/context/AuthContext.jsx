@@ -1,8 +1,12 @@
-import { useState } from 'react'
-import apiClient, { AUTH_TOKEN_KEY } from '../services/api.js'
+import { useCallback, useEffect, useState } from 'react'
+import apiClient, {
+  AUTH_EXPIRED_EVENT,
+  AUTH_TOKEN_KEY,
+  AUTH_USER_KEY,
+  clearStoredAuth,
+} from '../apiClient.js'
 import { AuthContext } from './auth.js'
 
-const AUTH_USER_KEY = 'pg_auth_user'
 const ACCOUNT_ROLES = ['student', 'instructor']
 
 function isValidUser(user) {
@@ -16,13 +20,6 @@ function isValidUser(user) {
   )
 }
 
-function clearStoredSession() {
-  if (typeof window === 'undefined') return
-
-  window.sessionStorage.removeItem(AUTH_TOKEN_KEY)
-  window.sessionStorage.removeItem(AUTH_USER_KEY)
-}
-
 function readStoredSession() {
   if (typeof window === 'undefined') return null
 
@@ -30,7 +27,7 @@ function readStoredSession() {
   const storedUser = window.sessionStorage.getItem(AUTH_USER_KEY)
 
   if (!token || !storedUser) {
-    clearStoredSession()
+    clearStoredAuth()
     return null
   }
 
@@ -38,20 +35,34 @@ function readStoredSession() {
     const user = JSON.parse(storedUser)
 
     if (!isValidUser(user)) {
-      clearStoredSession()
+      clearStoredAuth()
       return null
     }
 
     return { token, user }
   } catch (error) {
     console.error('Unable to restore the saved PlagiGuard session.', error)
-    clearStoredSession()
+    clearStoredAuth()
     return null
   }
 }
 
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(readStoredSession)
+  const [sessionMessage, setSessionMessage] = useState('')
+
+  useEffect(() => {
+    function handleAuthExpired(event) {
+      clearStoredAuth()
+      setSession(null)
+      setSessionMessage(
+        event?.detail?.message || 'Your session has expired. Please sign in again.',
+      )
+    }
+
+    window.addEventListener(AUTH_EXPIRED_EVENT, handleAuthExpired)
+    return () => window.removeEventListener(AUTH_EXPIRED_EVENT, handleAuthExpired)
+  }, [])
 
   async function login(email, password) {
     let response
@@ -84,22 +95,43 @@ export function AuthProvider({ children }) {
 
     window.sessionStorage.setItem(AUTH_TOKEN_KEY, payload.token)
     window.sessionStorage.setItem(AUTH_USER_KEY, JSON.stringify(payload.data))
+    setSessionMessage('')
     setSession({ token: payload.token, user: payload.data })
 
     return payload.data
   }
 
-  function logout() {
-    clearStoredSession()
+  const logout = useCallback(() => {
+    clearStoredAuth()
+    setSessionMessage('')
     setSession(null)
-  }
+  }, [])
+
+  const updateSessionUser = useCallback((partialUser) => {
+    setSession((current) => {
+      if (!current) return current
+      const nextUser = { ...current.user, ...partialUser }
+      if (!isValidUser(nextUser)) return current
+      if (typeof window !== 'undefined') {
+        window.sessionStorage.setItem(AUTH_USER_KEY, JSON.stringify(nextUser))
+      }
+      return { ...current, user: nextUser }
+    })
+  }, [])
+
+  const clearSessionMessage = useCallback(() => {
+    setSessionMessage('')
+  }, [])
 
   const value = {
     user: session?.user ?? null,
     token: session?.token ?? null,
     isAuthenticated: Boolean(session?.token && session?.user),
+    sessionMessage,
+    clearSessionMessage,
     login,
     logout,
+    updateSessionUser,
   }
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

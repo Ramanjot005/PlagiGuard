@@ -6,19 +6,25 @@ import { getDashboardPath, useAuth } from './context/auth.js'
 import Assignments from './pages/Assignments.jsx'
 import InstructorDashboard from './pages/InstructorDashboard.jsx'
 import Login from './pages/Login.jsx'
+import Profile from './pages/Profile.jsx'
 import Register from './pages/Register.jsx'
+import Settings from './pages/Settings.jsx'
 import SimilarityReport from './pages/SimilarityReport.jsx'
 import StudentDashboard from './pages/StudentDashboard.jsx'
+import SubmissionDetail from './pages/SubmissionDetail.jsx'
 import SubmitAssignment from './pages/SubmitAssignment.jsx'
 
 const ROLE_LINKS = {
   student: [
     { to: '/student', label: 'Dashboard', end: true },
     { to: '/assignments', label: 'Assignments' },
+    { to: '/profile', label: 'Profile' },
   ],
   instructor: [
     { to: '/instructor', label: 'Dashboard', end: true },
     { to: '/assignments', label: 'Assignments' },
+    { to: '/settings', label: 'Settings' },
+    { to: '/profile', label: 'Profile' },
   ],
 }
 
@@ -88,6 +94,22 @@ export default function App() {
         }
       />
       <Route
+        path="/profile"
+        element={
+          <ProtectedRoute allowedRoles={['student', 'instructor']}>
+            <Profile />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/settings"
+        element={
+          <ProtectedRoute allowedRoles={['instructor']}>
+            <Settings />
+          </ProtectedRoute>
+        }
+      />
+      <Route
         path="/submit/:id"
         element={
           <ProtectedRoute allowedRoles={['student']}>
@@ -100,6 +122,14 @@ export default function App() {
         element={
           <ProtectedRoute allowedRoles={['instructor']}>
             <SimilarityReport />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/submissions/:id"
+        element={
+          <ProtectedRoute allowedRoles={['student', 'instructor']}>
+            <SubmissionDetail />
           </ProtectedRoute>
         }
       />

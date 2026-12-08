@@ -7,6 +7,22 @@ function expectArray(value, label) {
   return value
 }
 
+export async function fetchProfile(config = {}) {
+  const { data } = await apiClient.get('/auth/profile', config)
+  if (!data.data || typeof data.data !== 'object') {
+    throw new Error('The backend returned an invalid profile response.')
+  }
+  return data.data
+}
+
+export async function updateProfile(updates, config = {}) {
+  const { data } = await apiClient.patch('/auth/profile', updates, config)
+  if (!data.data || typeof data.data !== 'object') {
+    throw new Error('The backend returned an invalid profile update response.')
+  }
+  return data.data
+}
+
 export async function fetchAssignments(config = {}) {
   const { data } = await apiClient.get('/assignments', config)
   return expectArray(data.data, 'assignments')
@@ -20,9 +36,57 @@ export async function fetchAssignment(id, config = {}) {
   return data.assignment
 }
 
+export async function createAssignment(assignment, config = {}) {
+  const { data } = await apiClient.post('/assignments', assignment, config)
+  if (!data.data || typeof data.data !== 'object') {
+    throw new Error('The backend returned an invalid created assignment response.')
+  }
+  return data.data
+}
+
+export async function updateAssignment(id, updates, config = {}) {
+  const { data } = await apiClient.put(`/assignments/${id}`, updates, config)
+  if (!data.data || typeof data.data !== 'object') {
+    throw new Error('The backend returned an invalid updated assignment response.')
+  }
+  return data.data
+}
+
+export async function deleteAssignment(id, config = {}) {
+  const { data } = await apiClient.delete(`/assignments/${id}`, config)
+  if (data.success !== true) {
+    throw new Error(data.message || 'Unable to delete assignment.')
+  }
+  return data
+}
+
 export async function fetchMySubmissions(config = {}) {
   const { data } = await apiClient.get('/submissions/my', config)
   return expectArray(data.submissions, 'submissions')
+}
+
+export async function fetchAssignmentSubmissions(assignmentId, config = {}) {
+  const { data } = await apiClient.get(`/submissions/assignment/${assignmentId}`, config)
+  return expectArray(data.submissions, 'assignment submissions')
+}
+
+export async function fetchSubmissionDetail(id, config = {}) {
+  const { data } = await apiClient.get(`/submissions/${id}`, config)
+  if (!data.submission || typeof data.submission !== 'object') {
+    throw new Error('The backend returned an invalid submission response.')
+  }
+  return {
+    submission: data.submission,
+    analysis: data.analysis ?? null,
+  }
+}
+
+export async function gradeSubmission(id, payload, config = {}) {
+  const { data } = await apiClient.patch(`/submissions/${id}/grade`, payload, config)
+  if (data.success !== true || !data.submission) {
+    throw new Error(data.message || 'Unable to save marks and feedback.')
+  }
+  return data
 }
 
 export async function fetchSettings(config = {}) {
@@ -33,10 +97,10 @@ export async function fetchSettings(config = {}) {
   return data.data
 }
 
-export async function createAssignment(assignment, config = {}) {
-  const { data } = await apiClient.post('/assignments', assignment, config)
+export async function updateSettings(settings, config = {}) {
+  const { data } = await apiClient.put('/settings', settings, config)
   if (!data.data || typeof data.data !== 'object') {
-    throw new Error('The backend returned an invalid created assignment response.')
+    throw new Error('The backend returned an invalid settings update response.')
   }
   return data.data
 }
@@ -56,6 +120,15 @@ export async function registerStudent(account, config = {}) {
 export async function submitAssignment(submission, config = {}) {
   const { data } = await apiClient.post('/submissions', submission, config)
   if (data.success !== true) throw new Error(data.message || 'The submission was not accepted.')
+  return data
+}
+
+export async function submitAssignmentFile(assignmentId, file, config = {}) {
+  const formData = new FormData()
+  formData.append('assignment', assignmentId)
+  formData.append('file', file)
+  const { data } = await apiClient.post('/submissions', formData, config)
+  if (data.success !== true) throw new Error(data.message || 'The file submission was not accepted.')
   return data
 }
 

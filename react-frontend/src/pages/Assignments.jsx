@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import AssignmentCard from '../components/AssignmentCard.jsx'
 import ErrorMessage from '../components/ErrorMessage.jsx'
 import Loading from '../components/Loading.jsx'
@@ -52,7 +53,7 @@ export default function Assignments() {
           <h1>Assignments</h1>
           <p>
             {user.role === 'student'
-              ? 'Browse assignments and continue your submissions.'
+              ? 'Browse assignments, submit your work, and review grades and similarity.'
               : 'Assignments created for your courses and their similarity reports.'}
           </p>
         </div>
@@ -72,20 +73,36 @@ export default function Assignments() {
             return (
               <div className="col-md-6 col-xl-4" key={assignment._id}>
                 <AssignmentCard
-                  actionLabel={isInstructor ? 'View similarity report' : 'Submit assignment'}
+                  actionLabel={
+                    isInstructor
+                      ? 'View similarity report'
+                      : submission
+                        ? 'View submission'
+                        : 'Submit assignment'
+                  }
                   actionTo={
                     isInstructor
                       ? `/report/${assignment._id}`
                       : submission
-                        ? undefined
+                        ? `/submissions/${submission._id}`
                         : `/submit/${assignment._id}`
                   }
                   assignment={assignment}
-                  status={submission ? 'Submitted' : undefined}
+                  footer={
+                    !isInstructor && submission ? (
+                      <Link className="btn btn-outline-secondary" to={`/submit/${assignment._id}`}>
+                        Resubmit
+                      </Link>
+                    ) : null
+                  }
+                  status={submission ? submission.status || 'Submitted' : undefined}
                 />
                 {submission && !isInstructor && (
                   <p className="pg-assignment-note">
-                    Latest submission: {submission.status || 'Submitted'} · {submission.wordCount ?? 0} words
+                    {submission.wordCount ?? 0} words · {Number(submission.maxSimilarity ?? 0).toFixed(1)}% similarity
+                    {submission.marks !== null && submission.marks !== undefined
+                      ? ` · Marks: ${submission.marks}/${assignment.maxMarks ?? 100}`
+                      : ''}
                   </p>
                 )}
               </div>

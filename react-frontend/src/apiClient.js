@@ -1,6 +1,8 @@
 import axios from 'axios'
 
 export const AUTH_TOKEN_KEY = 'pg_auth_token'
+export const AUTH_USER_KEY = 'pg_auth_user'
+export const AUTH_EXPIRED_EVENT = 'pg-auth-expired'
 
 const baseURL = import.meta.env.VITE_API_BASE_URL
 
@@ -9,6 +11,12 @@ if (!baseURL) {
 }
 
 const apiClient = axios.create({ baseURL })
+
+export function clearStoredAuth() {
+  if (typeof window === 'undefined') return
+  window.sessionStorage.removeItem(AUTH_TOKEN_KEY)
+  window.sessionStorage.removeItem(AUTH_USER_KEY)
+}
 
 apiClient.interceptors.request.use((config) => {
   const token =
@@ -22,5 +30,33 @@ apiClient.interceptors.request.use((config) => {
 
   return config
 })
+
+apiClient.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    const status = error.response?.status
+    const requestUrl = String(error.config?.url || '')
+    const isAuthAttempt =
+      requestUrl.includes('/auth/login') || requestUrl.includes('/auth/register')
+
+    if (status === 401 && !isAuthAttempt && typeof window !== 'undefined') {
+      const hadToken = Boolean(window.sessionStorage.getItem(AUTH_TOKEN_KEY))
+      clearStoredAuth()
+      if (hadToken) {
+        window.dispatchEvent(
+          new CustomEvent(AUTH_EXPIRED_EVENT, {
+            detail: {
+              message:
+                error.response?.data?.message ||
+                'Your session has expired. Please sign in again.',
+            },
+          }),
+        )
+      }
+    }
+
+    return Promise.reject(error)
+  },
+)
 
 export default apiClient

@@ -4,10 +4,13 @@ const LINKS_BY_ROLE = {
   student: [
     { to: '/student', label: 'Dashboard', end: true },
     { to: '/assignments', label: 'Assignments' },
+    { to: '/profile', label: 'Profile' },
   ],
   instructor: [
     { to: '/instructor', label: 'Dashboard', end: true },
     { to: '/assignments', label: 'Assignments' },
+    { to: '/settings', label: 'Settings' },
+    { to: '/profile', label: 'Profile' },
   ],
 }
 

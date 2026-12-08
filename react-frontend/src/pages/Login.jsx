@@ -7,7 +7,7 @@ import './Login.css'
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 export default function Login() {
-  const { login } = useAuth()
+  const { login, sessionMessage, clearSessionMessage } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const [email, setEmail] = useState('')
@@ -39,6 +39,7 @@ export default function Login() {
     setIsSubmitting(true)
 
     try {
+      clearSessionMessage()
       const user = await login(normalizedEmail, password)
       navigate(getDashboardPath(user.role), { replace: true })
     } catch (error) {
@@ -59,6 +60,11 @@ export default function Login() {
         {location.state?.message && (
           <div className="alert alert-success" role="status">
             {location.state.message}
+          </div>
+        )}
+        {sessionMessage && (
+          <div className="alert alert-warning" role="status">
+            {sessionMessage}
           </div>
         )}
 

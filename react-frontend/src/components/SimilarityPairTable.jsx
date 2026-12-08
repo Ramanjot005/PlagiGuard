@@ -1,3 +1,5 @@
+import { Link } from 'react-router-dom'
+
 function displayName(person) {
   if (person && typeof person === 'object') return person.name || person.email || 'Unknown student'
   return person || 'Unknown student'
@@ -27,20 +29,40 @@ export default function SimilarityPairTable({ pairs = [], emptyMessage = 'No sim
           </tr>
         </thead>
         <tbody>
-          {pairs.map((pair, index) => (
-            <tr key={`${displayId(pair.submission1)}-${displayId(pair.submission2)}-${index}`}>
-              <td>{displayName(pair.student1)}</td>
-              <td><code>{displayId(pair.submission1)}</code></td>
-              <td>{displayName(pair.student2)}</td>
-              <td><code>{displayId(pair.submission2)}</code></td>
-              <td><strong>{Number(pair.similarity).toFixed(1)}%</strong></td>
-              <td>
-                <span className={`badge ${pair.flagged ? 'text-bg-danger' : 'text-bg-secondary'}`}>
-                  {pair.flagged ? 'Flagged' : 'Not flagged'}
-                </span>
-              </td>
-            </tr>
-          ))}
+          {pairs.map((pair, index) => {
+            const sub1Id = displayId(pair.submission1)
+            const sub2Id = displayId(pair.submission2)
+            return (
+              <tr key={`${sub1Id}-${sub2Id}-${index}`}>
+                <td>{displayName(pair.student1)}</td>
+                <td>
+                  {sub1Id !== '—' ? (
+                    <Link to={`/submissions/${sub1Id}`}>
+                      <code>{sub1Id}</code>
+                    </Link>
+                  ) : (
+                    <code>—</code>
+                  )}
+                </td>
+                <td>{displayName(pair.student2)}</td>
+                <td>
+                  {sub2Id !== '—' ? (
+                    <Link to={`/submissions/${sub2Id}`}>
+                      <code>{sub2Id}</code>
+                    </Link>
+                  ) : (
+                    <code>—</code>
+                  )}
+                </td>
+                <td><strong>{Number(pair.similarity).toFixed(1)}%</strong></td>
+                <td>
+                  <span className={`badge ${pair.flagged ? 'text-bg-danger' : 'text-bg-secondary'}`}>
+                    {pair.flagged ? 'Flagged' : 'Not flagged'}
+                  </span>
+                </td>
+              </tr>
+            )
+          })}
         </tbody>
       </table>
     </div>

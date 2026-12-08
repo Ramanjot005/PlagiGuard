@@ -1,6 +1,6 @@
-# PlagiGuard React Frontend
+# PlagiGuard React Frontend (`react-frontend/`)
 
-Person 2's React/Vite application for student and instructor workflows. The original `frontend/` application and backend remain separate.
+React + Vite application for student and instructor workflows, converted from the original vanilla HTML/CSS/JS frontend (`CE1/`). The `CE1/` frontend and `CE2/` backend remain separate directories.
 
 ## Run locally
 
