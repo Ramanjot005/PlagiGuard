@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
+import authShowcaseImage from '../assets/plagiguard-auth.jpg'
 import ErrorMessage from '../components/ErrorMessage.jsx'
+import PgIcon from '../components/PgIcon.jsx'
 import { getDashboardPath, useAuth } from '../context/auth.js'
 import './Login.css'
 
@@ -12,6 +14,7 @@ export default function Login() {
   const location = useLocation()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
 
@@ -50,65 +53,125 @@ export default function Login() {
   }
 
   return (
-    <main className="pg-login">
-      <section className="pg-login__card" aria-labelledby="login-title">
-        <p className="pg-login__eyebrow">PlagiGuard workspace</p>
-        <h1 id="login-title">Sign in</h1>
-        <p className="pg-login__intro">
-          Use your student or instructor account to continue.
-        </p>
-        {location.state?.message && (
-          <div className="alert alert-success" role="status">
-            {location.state.message}
-          </div>
-        )}
-        {sessionMessage && (
-          <div className="alert alert-warning" role="status">
-            {sessionMessage}
-          </div>
-        )}
+    <main className="pg-auth-page">
+      <div className="pg-auth-shell">
+        <section className="pg-auth-visual" aria-label="PlagiGuard overview">
+          <div>
+            <div className="pg-auth-brandline">
+              <span className="pg-brand-icon">
+                <PgIcon name="shield" size={18} />
+              </span>
+              <span>PlagiGuard</span>
+            </div>
 
-        <form className="pg-login__form" onSubmit={handleSubmit} noValidate>
-          <div className="pg-login__field">
-            <label htmlFor="login-email">Email address</label>
-            <input
-              autoComplete="email"
-              id="login-email"
-              name="email"
-              onChange={(event) => setEmail(event.target.value)}
-              type="email"
-              value={email}
-              required
-            />
-          </div>
+            <span className="pg-auth-eyebrow">Academic integrity workspace</span>
+            <h2>Check your work. Understand the result. Submit with confidence.</h2>
+            <p>
+              One calm workspace for students, researchers and instructors — with transparent
+              similarity analysis and human review.
+            </p>
 
-          <div className="pg-login__field">
-            <label htmlFor="login-password">Password</label>
-            <input
-              autoComplete="current-password"
-              id="login-password"
-              name="password"
-              onChange={(event) => setPassword(event.target.value)}
-              type="password"
-              value={password}
-              required
-            />
+            <div className="pg-auth-proof-grid">
+              <div>
+                <strong>Tokenization</strong>
+                <span>Normalize text consistently</span>
+              </div>
+              <div>
+                <strong>N-grams</strong>
+                <span>Find repeated phrasing</span>
+              </div>
+              <div>
+                <strong>Jaccard</strong>
+                <span>Measure shared language</span>
+              </div>
+              <div>
+                <strong>Review</strong>
+                <span>Keep context in the loop</span>
+              </div>
+            </div>
           </div>
 
-          <ErrorMessage message={errorMessage} />
+          <img
+            className="pg-auth-showcase-image"
+            src={authShowcaseImage}
+            alt="PlagiGuard academic integrity workspace preview"
+          />
+        </section>
 
-          <button
-            className="pg-login__submit"
-            type="submit"
-            disabled={isSubmitting}
-          >
-            {isSubmitting ? 'Signing in…' : 'Sign in'}
-          </button>
-        </form>
-        <p className="pg-register__footer">
-          New student? <Link to="/register">Create an account</Link>
-        </p>
-      </section>
+        <section className="pg-auth-form-panel" aria-labelledby="login-title">
+          <div className="pg-auth-logo">
+            <span className="pg-eyebrow">Welcome back</span>
+            <h1 id="login-title">Sign in to your workspace</h1>
+            <p className="pg-auth-intro">
+              Use your student or instructor account to continue.
+            </p>
+          </div>
+
+          {location.state?.message && (
+            <div className="alert alert-success" role="status">
+              {location.state.message}
+            </div>
+          )}
+          {sessionMessage && (
+            <div className="alert alert-warning" role="status">
+              {sessionMessage}
+            </div>
+          )}
+
+          <form className="pg-auth-form" onSubmit={handleSubmit} noValidate>
+            <div className="pg-auth-field">
+              <label htmlFor="login-email">Email address</label>
+              <input
+                autoComplete="email"
+                id="login-email"
+                name="email"
+                onChange={(event) => setEmail(event.target.value)}
+                placeholder="you@university.edu"
+                type="email"
+                value={email}
+                required
+              />
+            </div>
+
+            <div className="pg-auth-field">
+              <label htmlFor="login-password">Password</label>
+              <div className="pg-password-wrap">
+                <input
+                  autoComplete="current-password"
+                  id="login-password"
+                  name="password"
+                  onChange={(event) => setPassword(event.target.value)}
+                  placeholder="Enter your password"
+                  type={showPassword ? 'text' : 'password'}
+                  value={password}
+                  required
+                />
+                <button
+                  className="pg-password-toggle"
+                  onClick={() => setShowPassword((visible) => !visible)}
+                  type="button"
+                >
+                  {showPassword ? 'Hide' : 'Show'}
+                </button>
+              </div>
+            </div>
+
+            <ErrorMessage message={errorMessage} />
+
+            <button
+              className="btn btn-primary pg-auth-submit"
+              type="submit"
+              disabled={isSubmitting}
+            >
+              {isSubmitting ? 'Signing in…' : 'Sign in →'}
+            </button>
+          </form>
+
+          <p className="pg-auth-switch">
+            New to PlagiGuard? <Link to="/register">Create your account</Link>
+          </p>
+        </section>
+      </div>
     </main>
   )
 }
