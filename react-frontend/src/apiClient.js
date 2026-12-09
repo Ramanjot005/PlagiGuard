@@ -4,7 +4,21 @@ export const AUTH_TOKEN_KEY = 'pg_auth_token'
 export const AUTH_USER_KEY = 'pg_auth_user'
 export const AUTH_EXPIRED_EVENT = 'pg-auth-expired'
 
-const baseURL = import.meta.env.VITE_API_BASE_URL
+const DEFAULT_PROD_API_BASE_URL = 'https://plagiguard-backend-1.onrender.com/api'
+
+function normalizeApiBaseUrl(rawUrl) {
+  const trimmed = String(rawUrl || '')
+    .trim()
+    .replace(/\/+$/, '')
+  if (!trimmed) return ''
+  return trimmed.endsWith('/api') ? trimmed : `${trimmed}/api`
+}
+
+const rawBaseURL =
+  import.meta.env.VITE_API_BASE_URL ||
+  (import.meta.env.PROD ? DEFAULT_PROD_API_BASE_URL : '')
+
+const baseURL = normalizeApiBaseUrl(rawBaseURL)
 
 if (!baseURL) {
   throw new Error('VITE_API_BASE_URL must be set in the React frontend environment.')
