@@ -9,7 +9,20 @@ const connectDB = async (options = {}) => {
       throw new Error("MONGODB_URI or MONGO_URI is missing from the .env file");
     }
 
-    await mongoose.connect(mongoURI, options);
+    const connectionOptions = { ...options };
+
+    if (process.env.NODE_ENV === "test") {
+      connectionOptions.dbName =
+        options.dbName || process.env.TEST_DB_NAME || "PlagiGuard_test";
+
+      if (String(connectionOptions.dbName).toLowerCase() === "plagiguard") {
+        throw new Error(
+          "Refusing to connect to production database 'PlagiGuard' when NODE_ENV=test"
+        );
+      }
+    }
+
+    await mongoose.connect(mongoURI, connectionOptions);
 
     console.log("MongoDB connected successfully");
   } catch (error) {
@@ -19,3 +32,4 @@ const connectDB = async (options = {}) => {
 };
 
 module.exports = connectDB;
+

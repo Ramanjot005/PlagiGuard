@@ -5,6 +5,9 @@
  */
 
 const path = require('path');
+if (!process.env.NODE_ENV) {
+  process.env.NODE_ENV = 'test';
+}
 require('dotenv').config({ path: path.resolve(__dirname, '.env') });
 
 const http = require('http');
@@ -31,7 +34,7 @@ const createdUserIds = [];
 const createdAssignmentIds = [];
 const createdSubmissionIds = [];
 
-const BASE_URL = 'http://127.0.0.1:5000/api';
+const BASE_URL = process.env.TEST_API_URL || 'http://127.0.0.1:5000/api';
 
 async function req(endpoint, options = {}, token = null) {
   const headers = {
@@ -67,9 +70,35 @@ async function runAllTests() {
     console.log(`[${category}] ${mark}: ${testName} (${details})`);
   }
 
+  let canCleanupDb = false;
+
   try {
-    // Connect to database to allow tracked cleanup
+    if (process.env.NODE_ENV !== 'test') {
+      throw new Error(
+        `Refusing to run test suite with NODE_ENV="${process.env.NODE_ENV}". Set NODE_ENV=test.`
+      );
+    }
+
+    const expectedTestDb = process.env.TEST_DB_NAME || 'PlagiGuard_test';
+    if (expectedTestDb.toLowerCase() === 'plagiguard') {
+      throw new Error('Refusing to run test suite against production database "PlagiGuard".');
+    }
+
+    // Connect to isolated test database to allow tracked cleanup
     await connectDB();
+
+    if (
+      !mongoose.connection.name ||
+      mongoose.connection.name.toLowerCase() === 'plagiguard' ||
+      mongoose.connection.name !== expectedTestDb
+    ) {
+      throw new Error(
+        `Refusing to run against database "${mongoose.connection.name}"; expected isolated test database "${expectedTestDb}".`
+      );
+    }
+
+    canCleanupDb = true;
+    console.log(`Connected to isolated test database: "${mongoose.connection.name}"`);
     initialSettingsSnapshot = await Settings.findOne({ key: 'global' }).lean();
 
     // -----------------------------------------------------------------
@@ -103,6 +132,17 @@ async function runAllTests() {
       health.status === 200 && health.body.success === true,
       `status: ${health.status}`
     );
+
+    if (
+      health.status !== 200 ||
+      health.body?.mode !== 'test' ||
+      health.body?.database !== mongoose.connection.name ||
+      health.body?.database === 'PlagiGuard'
+    ) {
+      throw new Error(
+        `Refusing to run write tests: server at ${BASE_URL} reported mode="${health.body?.mode || 'unknown'}" database="${health.body?.database || 'unknown'}", expected mode="test" and database="${mongoose.connection.name}". Start the server with NODE_ENV=test.`
+      );
+    }
 
     // -----------------------------------------------------------------
     // 3. UNAUTHENTICATED ACCESS GUARDS (401)
@@ -225,10 +265,23 @@ async function runAllTests() {
       `status: ${loginStuB.status}`
     );
 
+    // Seed Primary Instructor for this isolated test run (avoid relying on pre-existing DB data)
+    const bcrypt = require('bcryptjs');
+    const inst1Email = `instructor1-${runId}@test.invalid`;
+    const inst1Pass = 'InstructorTest123!';
+    const inst1Hash = await bcrypt.hash(inst1Pass, 10);
+    const inst1User = await User.create({
+      name: 'Primary Test Instructor',
+      email: inst1Email,
+      passwordHash: inst1Hash,
+      role: 'instructor'
+    });
+    createdUserIds.push(inst1User._id);
+
     // Instructor 1 Login
     const loginInst1 = await req('/auth/login', {
       method: 'POST',
-      body: JSON.stringify({ email: 'testinstructor@plagiguard.local', password: 'InstructorTest123!' })
+      body: JSON.stringify({ email: inst1Email, password: inst1Pass })
     });
     const inst1Token = loginInst1.body.token;
     const inst1Id = loginInst1.body.data?.id;
@@ -240,7 +293,6 @@ async function runAllTests() {
     // Create a Second Instructor for cross-instructor ownership testing
     const inst2Email = `instructor2-${runId}@test.invalid`;
     const inst2Pass = 'InstructorTest456!';
-    const bcrypt = require('bcryptjs');
     const inst2Hash = await bcrypt.hash(inst2Pass, 10);
     const inst2User = await User.create({
       name: 'Second Instructor',
@@ -873,7 +925,12 @@ async function runAllTests() {
       })
     }, inst1Token);
     const bulkAsgId = bulkAsg.body.data?._id;
-    if (bulkAsgId) createdAssignmentIds.push(bulkAsgId);
+    if (!bulkAsgId) {
+      throw new Error(
+        `Pagination stress assignment creation failed (status ${bulkAsg.status}: ${bulkAsg.body?.message || 'unknown error'})`
+      );
+    }
+    createdAssignmentIds.push(bulkAsgId);
 
     // Create 23 students -> 23 * 22 / 2 = 253 cross-student pairs (> 200 embedded limit).
     // 4 students share exact text -> 6 flagged pairs at 100% similarity.
@@ -988,34 +1045,45 @@ async function runAllTests() {
     process.exitCode = 1;
   } finally {
     // Clean up ONLY the tracked test documents created during this run
-    try {
-      if (createdSubmissionIds.length > 0) {
-        await Submission.deleteMany({ _id: { $in: createdSubmissionIds } });
-      }
-      if (createdAssignmentIds.length > 0) {
-        await SimilarityReportPair.deleteMany({ assignment: { $in: createdAssignmentIds } });
-        await SimilarityReport.deleteMany({ assignment: { $in: createdAssignmentIds } });
-        await Assignment.deleteMany({ _id: { $in: createdAssignmentIds } });
-      }
-      if (createdUserIds.length > 0) {
-        await User.deleteMany({ _id: { $in: createdUserIds } });
-      }
-      if (initialSettingsSnapshot) {
-        await Settings.findOneAndUpdate(
-          { key: 'global' },
-          {
-            $set: {
-              ngramSize: initialSettingsSnapshot.ngramSize,
-              similarityThreshold: initialSettingsSnapshot.similarityThreshold,
-              minimumMatchingNGrams: initialSettingsSnapshot.minimumMatchingNGrams,
-              minimumWords: initialSettingsSnapshot.minimumWords
+    const expectedCleanupDb = process.env.TEST_DB_NAME || 'PlagiGuard_test';
+    if (
+      canCleanupDb &&
+      mongoose.connection.readyState === 1 &&
+      mongoose.connection.name &&
+      mongoose.connection.name.toLowerCase() !== 'plagiguard' &&
+      mongoose.connection.name === expectedCleanupDb
+    ) {
+      try {
+        if (createdSubmissionIds.length > 0) {
+          await Submission.deleteMany({ _id: { $in: createdSubmissionIds } });
+        }
+        if (createdAssignmentIds.length > 0) {
+          await SimilarityReportPair.deleteMany({ assignment: { $in: createdAssignmentIds } });
+          await SimilarityReport.deleteMany({ assignment: { $in: createdAssignmentIds } });
+          await Assignment.deleteMany({ _id: { $in: createdAssignmentIds } });
+        }
+        if (createdUserIds.length > 0) {
+          await User.deleteMany({ _id: { $in: createdUserIds } });
+        }
+        if (initialSettingsSnapshot) {
+          await Settings.findOneAndUpdate(
+            { key: 'global' },
+            {
+              $set: {
+                ngramSize: initialSettingsSnapshot.ngramSize,
+                similarityThreshold: initialSettingsSnapshot.similarityThreshold,
+                minimumMatchingNGrams: initialSettingsSnapshot.minimumMatchingNGrams,
+                minimumWords: initialSettingsSnapshot.minimumWords
+              }
             }
-          }
-        );
+          );
+        } else {
+          await Settings.deleteOne({ key: 'global' });
+        }
+        console.log('Test cleanup completed: All temporary test records removed.');
+      } catch (cleanupError) {
+        console.error('Error during test cleanup:', cleanupError);
       }
-      console.log('Test cleanup completed: All temporary test records removed.');
-    } catch (cleanupError) {
-      console.error('Error during test cleanup:', cleanupError);
     }
 
     try {

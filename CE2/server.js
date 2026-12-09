@@ -3,6 +3,7 @@ require("dotenv").config();
 
 const express = require("express");
 const cors = require("cors");
+const mongoose = require("mongoose");
 const connectDB = require("./config/db");
 
 const authRoutes = require("./routes/authRoutes");
@@ -24,10 +25,17 @@ app.use(express.json({ limit: "2mb" }));
 
 // Health check
 app.get("/api/health", (req, res) => {
-  res.status(200).json({
+  const payload = {
     success: true,
     message: "PlagiGuard backend is running"
-  });
+  };
+
+  if (process.env.NODE_ENV === "test") {
+    payload.mode = "test";
+    payload.database = mongoose.connection.name;
+  }
+
+  res.status(200).json(payload);
 });
 
 // API routes
