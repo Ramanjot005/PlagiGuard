@@ -12,7 +12,7 @@ Similarity detection uses **text normalization, tokenization, N-gram generation,
 ### Live Deployment Links
 - CE1 Frontend (Netlify): [https://plagiguard.netlify.app](https://plagiguard.netlify.app)
 - CE2 Backend (Render): [https://plagiguard-backend-1.onrender.com](https://plagiguard-backend-1.onrender.com)
-- React Frontend: Pending deployment
+- React Frontend: [https://plagiguard-react.netlify.app/](https://plagiguard-react.netlify.app/)
 
 ---
 
