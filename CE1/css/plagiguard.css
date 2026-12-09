@@ -352,7 +352,7 @@
 
 .sidebar-links a:hover {
     color: var(--sidebar-text);
-    background: rgba(255, 255, 255, 0.06);
+    background: var(--bg-subtle);
 }
 
 .sidebar-links a.active {
@@ -373,7 +373,7 @@
 .sidebar-card {
     margin-top: 1.5rem;
     padding: .95rem;
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    border: 1px solid var(--sidebar-border);
     border-radius: var(--radius);
     background: var(--sidebar-surface);
 }
@@ -385,8 +385,9 @@
     place-items: center;
     margin-bottom: .55rem;
     border-radius: var(--radius-sm);
-    background: rgba(49, 87, 213, 0.22);
-    color: #93C5FD;
+    background: var(--primary-soft);
+    border: 1px solid var(--primary-border);
+    color: var(--primary);
 }
 
 .sidebar-card strong {
@@ -530,7 +531,7 @@ html[data-theme="light"] .pg-footer {
     }
 
     .dashboard-container {
-        width: calc(100% - 20px);
+        width: 100%;
     }
 
     .dashboard-header {
@@ -587,7 +588,7 @@ html[data-theme="light"] .pg-footer {
     gap: .7rem;
     padding: .75rem;
     margin-bottom: 1rem;
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    border: 1px solid var(--sidebar-border);
     border-radius: var(--radius);
     background: var(--sidebar-surface);
 }
