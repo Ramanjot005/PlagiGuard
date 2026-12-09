@@ -1,9 +1,11 @@
-import { Link, Navigate, Route, Routes, useNavigate } from 'react-router-dom'
+import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import Footer from './components/Footer.jsx'
 import Navbar from './components/Navbar.jsx'
 import ProtectedRoute from './components/ProtectedRoute.jsx'
 import Sidebar from './components/Sidebar.jsx'
 import { getDashboardPath, useAuth } from './context/auth.js'
 import Assignments from './pages/Assignments.jsx'
+import Home from './pages/Home.jsx'
 import InstructorDashboard from './pages/InstructorDashboard.jsx'
 import Login from './pages/Login.jsx'
 import Profile from './pages/Profile.jsx'
@@ -30,13 +32,18 @@ const ROLE_LINKS = {
 
 function NotFound() {
   const { isAuthenticated, user } = useAuth()
-  const returnPath = isAuthenticated ? getDashboardPath(user.role) : '/login'
+  const returnPath = isAuthenticated ? getDashboardPath(user.role) : '/'
 
   return (
     <main className="pg-page">
-      <h1>Page not found</h1>
-      <p>The page you requested does not exist.</p>
-      <Link to={returnPath}>Return to PlagiGuard</Link>
+      <div className="pg-section-card">
+        <p className="pg-eyebrow">404</p>
+        <h1>Page not found</h1>
+        <p className="mt-2">The page you requested does not exist.</p>
+        <Link className="btn btn-primary mt-2" to={returnPath}>
+          Return to PlagiGuard
+        </Link>
+      </div>
     </main>
   )
 }
@@ -44,8 +51,10 @@ function NotFound() {
 export default function App() {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
-  const homePath = user ? getDashboardPath(user.role) : '/login'
+  const location = useLocation()
+  const homePath = user ? getDashboardPath(user.role) : '/'
   const links = user ? ROLE_LINKS[user.role] : []
+  const isPublicLanding = location.pathname === '/'
 
   function handleLogout() {
     logout()
@@ -54,7 +63,7 @@ export default function App() {
 
   const routeContent = (
     <Routes>
-      <Route path="/" element={<Navigate to={homePath} replace />} />
+      <Route path="/" element={<Home />} />
       <Route
         path="/login"
         element={
@@ -146,14 +155,15 @@ export default function App() {
         brandTo={homePath}
         signupTo={user ? null : '/register'}
       />
-      {user ? (
+      {user && !isPublicLanding ? (
         <div className="pg-app-layout">
-          <Sidebar role={user.role} />
+          <Sidebar role={user.role} user={user} />
           <div className="pg-app-content">{routeContent}</div>
         </div>
       ) : (
         routeContent
       )}
+      <Footer user={user} />
     </>
   )
 }
