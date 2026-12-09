@@ -10,7 +10,10 @@ function displayId(value) {
   return value || '—'
 }
 
-export default function SimilarityPairTable({ pairs = [], emptyMessage = 'No similar submission pairs found.' }) {
+export default function SimilarityPairTable({
+  pairs = [],
+  emptyMessage = 'No similar submission pairs found.',
+}) {
   if (!pairs.length) {
     return <div className="pg-empty-state">{emptyMessage}</div>
   }
@@ -32,9 +35,14 @@ export default function SimilarityPairTable({ pairs = [], emptyMessage = 'No sim
           {pairs.map((pair, index) => {
             const sub1Id = displayId(pair.submission1)
             const sub2Id = displayId(pair.submission2)
+            const sim = Number(pair.similarity || 0)
+            const toneClass = pair.flagged ? 'is-danger' : sim >= 15 ? 'is-watch' : ''
+
             return (
               <tr key={`${sub1Id}-${sub2Id}-${index}`}>
-                <td>{displayName(pair.student1)}</td>
+                <td>
+                  <strong>{displayName(pair.student1)}</strong>
+                </td>
                 <td>
                   {sub1Id !== '—' ? (
                     <Link to={`/submissions/${sub1Id}`}>
@@ -44,7 +52,9 @@ export default function SimilarityPairTable({ pairs = [], emptyMessage = 'No sim
                     <code>—</code>
                   )}
                 </td>
-                <td>{displayName(pair.student2)}</td>
+                <td>
+                  <strong>{displayName(pair.student2)}</strong>
+                </td>
                 <td>
                   {sub2Id !== '—' ? (
                     <Link to={`/submissions/${sub2Id}`}>
@@ -54,9 +64,18 @@ export default function SimilarityPairTable({ pairs = [], emptyMessage = 'No sim
                     <code>—</code>
                   )}
                 </td>
-                <td><strong>{Number(pair.similarity).toFixed(1)}%</strong></td>
                 <td>
-                  <span className={`badge ${pair.flagged ? 'text-bg-danger' : 'text-bg-secondary'}`}>
+                  <strong>{sim.toFixed(1)}%</strong>
+                  <div className="pg-score-meter">
+                    <span className={toneClass} style={{ width: `${Math.min(100, sim)}%` }} />
+                  </div>
+                </td>
+                <td>
+                  <span
+                    className={`pg-badge ${
+                      pair.flagged ? 'pg-badge--danger' : 'pg-badge--neutral'
+                    }`}
+                  >
                     {pair.flagged ? 'Flagged' : 'Not flagged'}
                   </span>
                 </td>

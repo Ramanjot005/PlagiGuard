@@ -112,12 +112,12 @@ export default function Profile() {
   const showAvatarImage = Boolean(activeImageUrl) && !imageError
 
   return (
-    <main className="pg-page pg-narrow-page">
+    <main className="pg-page">
       <div className="pg-page-heading">
         <div>
           <p className="pg-eyebrow">{displayedProfile?.role || 'Account'} workspace</p>
           <h1>Profile</h1>
-          <p>Review your account identity and update your display name or profile photo URL.</p>
+          <p>Manage your identity, profile photo URL, and account details in one place.</p>
         </div>
       </div>
 
@@ -136,116 +136,159 @@ export default function Profile() {
 
       {!loading && displayedProfile && (
         <>
-          <section className="pg-profile-header" aria-label="Account summary">
-            <div className="pg-avatar" aria-hidden="true">
-              {showAvatarImage ? (
-                <img
-                  alt={`${displayedProfile.name} avatar`}
-                  onError={() => setImageError(true)}
-                  src={activeImageUrl}
-                />
-              ) : (
-                getInitials(displayedProfile.name)
-              )}
-            </div>
-            <div className="pg-profile-identity">
-              <h2>{displayedProfile.name}</h2>
-              <p className="mb-1">{displayedProfile.email}</p>
-              <div className="d-flex flex-wrap align-items-center gap-2">
-                <span className="badge text-bg-primary text-capitalize">
-                  {displayedProfile.role}
-                </span>
-                {profile?.createdAt && (
-                  <small className="text-muted">
-                    Member since {formatDate(profile.createdAt)}
-                  </small>
+          <section className="pg-profile-hero-card" aria-label="Account summary">
+            <div className="pg-profile-hero-main">
+              <div className="pg-avatar" aria-hidden="true">
+                {showAvatarImage ? (
+                  <img
+                    alt={`${displayedProfile.name} avatar`}
+                    onError={() => setImageError(true)}
+                    src={activeImageUrl}
+                  />
+                ) : (
+                  getInitials(displayedProfile.name)
                 )}
               </div>
+              <div className="pg-profile-identity">
+                <div className="pg-profile-title-row">
+                  <span className="pg-eyebrow mb-0">
+                    {displayedProfile.role === 'student' ? 'Student account' : 'Instructor account'}
+                  </span>
+                  <span className="pg-profile-status-pill">
+                    <i /> Active
+                  </span>
+                </div>
+                <h2>{displayedProfile.name}</h2>
+                <p>{displayedProfile.email}</p>
+                <div className="pg-profile-meta">
+                  <span className="text-capitalize">{displayedProfile.role} workspace</span>
+                  {profile?.createdAt && (
+                    <span>Member since {formatDate(profile.createdAt)}</span>
+                  )}
+                </div>
+              </div>
             </div>
           </section>
 
-          <section className="pg-section">
-            <div className="pg-section-heading">
-              <div>
-                <h2>Account details</h2>
-                <p>Email and role are managed by the system and cannot be changed here.</p>
-              </div>
-            </div>
-
-            {error && <ErrorMessage error={error} />}
-            {success && (
-              <div className="alert alert-success" role="status">
-                {success}
-              </div>
-            )}
-
-            <form className="pg-form-card" onSubmit={handleSubmit} noValidate>
-              <div className="row g-3">
-                <div className="col-md-6">
-                  <label className="form-label" htmlFor="profile-name">
-                    Display name
-                  </label>
-                  <input
-                    className="form-control"
-                    id="profile-name"
-                    maxLength={100}
-                    onChange={(event) => setName(event.target.value)}
-                    required
-                    type="text"
-                    value={name}
-                  />
+          <div className="pg-profile-layout">
+            <section className="pg-section-card">
+              <div className="pg-section-heading">
+                <div>
+                  <span className="pg-eyebrow">Personal information</span>
+                  <h2>Account details</h2>
+                  <p>Email and role are managed by the system and cannot be changed here.</p>
                 </div>
+              </div>
 
-                <div className="col-md-6">
-                  <label className="form-label" htmlFor="profile-email">
-                    Email address
-                  </label>
-                  <input
-                    className="form-control"
-                    disabled
-                    id="profile-email"
-                    readOnly
-                    type="email"
-                    value={displayedProfile.email || ''}
-                  />
+              {error && <ErrorMessage error={error} />}
+              {success && (
+                <div className="alert alert-success" role="status">
+                  {success}
                 </div>
+              )}
 
-                <div className="col-12">
-                  <label className="form-label" htmlFor="profile-image-url">
-                    Profile image URL (optional)
-                  </label>
-                  <input
-                    className="form-control"
-                    id="profile-image-url"
-                    onChange={(event) => {
-                      setImageError(false)
-                      setProfileImageUrl(event.target.value)
-                    }}
-                    placeholder="https://example.com/avatar.png"
-                    type="url"
-                    value={profileImageUrl}
-                  />
-                  <div className="form-text">
-                    Leave blank to display your initials in the profile avatar.
+              <form className="pg-form-card border-0 p-0 shadow-none" onSubmit={handleSubmit} noValidate>
+                <div className="row g-3">
+                  <div className="col-md-6">
+                    <label className="form-label" htmlFor="profile-name">
+                      Display name
+                    </label>
+                    <input
+                      className="form-control"
+                      id="profile-name"
+                      maxLength={100}
+                      onChange={(event) => setName(event.target.value)}
+                      required
+                      type="text"
+                      value={name}
+                    />
+                  </div>
+
+                  <div className="col-md-6">
+                    <label className="form-label" htmlFor="profile-email">
+                      Email address
+                    </label>
+                    <input
+                      className="form-control"
+                      disabled
+                      id="profile-email"
+                      readOnly
+                      type="email"
+                      value={displayedProfile.email || ''}
+                    />
+                  </div>
+
+                  <div className="col-12">
+                    <label className="form-label" htmlFor="profile-image-url">
+                      Profile image URL (optional)
+                    </label>
+                    <input
+                      className="form-control"
+                      id="profile-image-url"
+                      onChange={(event) => {
+                        setImageError(false)
+                        setProfileImageUrl(event.target.value)
+                      }}
+                      placeholder="https://example.com/avatar.png"
+                      type="url"
+                      value={profileImageUrl}
+                    />
+                    <div className="form-text">
+                      Leave blank to display your initials in the profile avatar.
+                    </div>
                   </div>
                 </div>
-              </div>
 
-              <div className="d-flex gap-2 flex-wrap mt-4">
-                <button className="btn btn-primary" disabled={saving} type="submit">
-                  {saving ? 'Saving changes...' : 'Save profile'}
-                </button>
-                <button
-                  className="btn btn-outline-secondary"
-                  disabled={saving}
-                  onClick={handleReset}
-                  type="button"
-                >
-                  Reset
-                </button>
-              </div>
-            </form>
-          </section>
+                <div className="d-flex gap-2 flex-wrap mt-4">
+                  <button className="btn btn-primary" disabled={saving} type="submit">
+                    {saving ? 'Saving changes...' : 'Save profile'}
+                  </button>
+                  <button
+                    className="btn btn-outline-secondary"
+                    disabled={saving}
+                    onClick={handleReset}
+                    type="button"
+                  >
+                    Reset
+                  </button>
+                </div>
+              </form>
+            </section>
+
+            <aside className="pg-profile-aside">
+              <section className="pg-section-card">
+                <div className="pg-profile-help-icon">✓</div>
+                <span className="pg-eyebrow">Account status</span>
+                <h2 className="mb-2">Profile ready</h2>
+                <p className="small mb-0">
+                  Your account has a verified role and is connected to the PlagiGuard backend.
+                </p>
+                <div className="pg-profile-check-list">
+                  <div>
+                    <span>✓</span>
+                    <strong>Signed in</strong>
+                  </div>
+                  <div>
+                    <span>✓</span>
+                    <strong>Role verified</strong>
+                  </div>
+                  <div>
+                    <span>✓</span>
+                    <strong>Session active</strong>
+                  </div>
+                </div>
+              </section>
+
+              <section className="pg-section-card">
+                <span className="pg-eyebrow">Good to know</span>
+                <h2 className="mb-2">Similarity is for review, not a verdict.</h2>
+                <p className="small mb-0">
+                  Use the similarity report to inspect repeated phrasing. Instructors review
+                  evidence, context, and submission text before recording marks.
+                </p>
+              </section>
+            </aside>
+          </div>
         </>
       )}
     </main>

@@ -91,9 +91,14 @@ export default function SubmissionForm({
 
       {mode === 'text' ? (
         <>
-          <label className="form-label" htmlFor="submission-text">
-            Your assignment text
-          </label>
+          <div className="d-flex justify-content-between align-items-center mb-1">
+            <label className="form-label mb-0" htmlFor="submission-text">
+              Submission text
+            </label>
+            <span className="text-muted small" aria-live="polite">
+              {wordCount} {wordCount === 1 ? 'word' : 'words'}
+            </span>
+          </div>
           <textarea
             className="form-control pg-submission-textarea"
             id="submission-text"
@@ -102,16 +107,8 @@ export default function SubmissionForm({
             required
             value={text}
           />
-          <div className="d-flex flex-wrap justify-content-between gap-2 mt-2">
-            <span className="form-text" aria-live="polite">
-              {wordCount} {wordCount === 1 ? 'word' : 'words'}
-            </span>
-            {minimumWords != null && (
-              <span className="form-text">Minimum required: {minimumWords} words</span>
-            )}
-          </div>
           {minimumWords != null && wordCount > 0 && wordCount < minimumWords && (
-            <p className="pg-validation-note mt-2" role="status">
+            <p className="pg-validation-note mt-2 mb-0" role="status">
               Add {minimumWords - wordCount} more {minimumWords - wordCount === 1 ? 'word' : 'words'} to submit.
             </p>
           )}
@@ -129,15 +126,12 @@ export default function SubmissionForm({
             ref={fileInputRef}
             type="file"
           />
-          <div className="d-flex flex-wrap justify-content-between gap-2 mt-2">
+          <div className="mt-2">
             <span className="form-text">
               {selectedFile
                 ? `Selected: ${selectedFile.name} (${formatBytes(selectedFile.size)})`
                 : 'Text will be extracted and validated on the server.'}
             </span>
-            {minimumWords != null && (
-              <span className="form-text">Minimum required: {minimumWords} words</span>
-            )}
           </div>
           {fileError && (
             <p className="text-danger small mt-2 mb-0" role="alert">
@@ -147,12 +141,17 @@ export default function SubmissionForm({
         </>
       )}
 
+      <div className="pg-upload-rule">
+        <strong>Minimum words: {minimumWords ?? 20}</strong>
+        <span>Plagiarism check: N-gram + Jaccard</span>
+      </div>
+
       <button
-        className="btn btn-primary mt-4"
+        className="btn btn-primary mt-3"
         disabled={submitting || isTextInvalid || isFileInvalid}
         type="submit"
       >
-        {submitting ? 'Submitting...' : mode === 'file' ? 'Upload & submit file' : 'Submit assignment'}
+        {submitting ? 'Submitting...' : mode === 'file' ? 'Upload & submit file' : 'Submit & Analyze'}
       </button>
     </form>
   )

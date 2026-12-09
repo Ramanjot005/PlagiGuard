@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import ErrorMessage from '../components/ErrorMessage.jsx'
 import Loading from '../components/Loading.jsx'
+import PgIcon from '../components/PgIcon.jsx'
 import SubmissionForm from '../components/SubmissionForm.jsx'
 import {
   fetchAssignment,
@@ -108,7 +109,11 @@ export default function SubmitAssignment() {
   }
 
   if (loading || (loadedId !== id && !error)) {
-    return <main className="pg-page"><Loading label="Loading assignment..." /></main>
+    return (
+      <main className="pg-page">
+        <Loading label="Loading assignment..." />
+      </main>
+    )
   }
 
   if (error && loadedId !== id) {
@@ -122,58 +127,134 @@ export default function SubmitAssignment() {
             setReloadKey((key) => key + 1)
           }}
         />
-        <Link className="btn btn-outline-primary mt-3" to="/assignments">Back to assignments</Link>
+        <Link className="btn btn-outline-primary mt-3" to="/assignments">
+          Back to assignments
+        </Link>
       </main>
     )
   }
 
+  const similarityPct = Number(submittedRecord?.maxSimilarity ?? 0)
+
   return (
-    <main className="pg-page pg-narrow-page">
-      <Link className="pg-back-link" to="/assignments">← Back to assignments</Link>
+    <main className="pg-page">
+      <Link className="pg-back-link" to="/assignments">
+        ← Back to assignments
+      </Link>
+
       <div className="pg-page-heading">
         <div>
           <p className="pg-eyebrow">{assignment.course}</p>
           <h1>{assignment.title}</h1>
           <p>{assignment.description || 'No additional instructions provided.'}</p>
         </div>
+        <span className="pg-chart-chip">Max marks: {assignment.maxMarks}</span>
       </div>
-      <div className="pg-assignment-detail">
-        <span>Due: <strong>{formatDate(assignment.dueDate)}</strong></span>
-        <span>Minimum: <strong>{minimumWords} words</strong></span>
-        <span>Maximum marks: <strong>{assignment.maxMarks}</strong></span>
+
+      <div className="pg-assignment-detail mb-3">
+        <span>
+          Due: <strong>{formatDate(assignment.dueDate)}</strong>
+        </span>
+        <span>
+          Minimum: <strong>{minimumWords} words</strong>
+        </span>
+        <span>
+          Maximum marks: <strong>{assignment.maxMarks}</strong>
+        </span>
       </div>
-      {error && <ErrorMessage className="mt-3" error={error} />}
+
+      {error && <ErrorMessage className="mb-3" error={error} />}
       {success && (
-        <div className="alert alert-success mt-3 d-flex align-items-center justify-content-between gap-3 flex-wrap" role="status">
+        <div
+          className="alert alert-success mb-3 d-flex align-items-center justify-content-between gap-3 flex-wrap"
+          role="status"
+        >
           <span>
             {success}
             {submittedRecord && (
-              <> · {submittedRecord.wordCount} words · Similarity: {Number(submittedRecord.maxSimilarity ?? 0).toFixed(1)}%</>
+              <>
+                {' '}
+                · {submittedRecord.wordCount} words · Similarity: {similarityPct.toFixed(1)}%
+              </>
             )}
           </span>
           {submittedRecord?._id && (
-            <Link className="btn btn-sm btn-success" to={`/submissions/${submittedRecord._id}`}>
+            <Link className="btn btn-sm btn-primary" to={`/submissions/${submittedRecord._id}`}>
               View submission
             </Link>
           )}
         </div>
       )}
-      {warning && <div className="alert alert-warning mt-3" role="status">{warning}</div>}
-      <section className="pg-section">
-        <div className="pg-section-heading">
-          <div>
-            <h2>Submit your work</h2>
-            <p>Type your answer or upload a PDF, DOCX, or TXT file for similarity analysis.</p>
-          </div>
+      {warning && (
+        <div className="alert alert-warning mb-3" role="status">
+          {warning}
         </div>
-        <SubmissionForm
-          key={id}
-          minimumWords={minimumWords}
-          onFileSubmit={handleFileSubmit}
-          onSubmit={handleSubmit}
-          submitting={submitting}
-        />
-      </section>
+      )}
+
+      <div className="pg-dashboard-grid">
+        <section>
+          <div className="pg-section-heading">
+            <div>
+              <span className="pg-eyebrow">Upload work</span>
+              <h2>Submit your work</h2>
+              <p>Type your answer or upload a PDF, DOCX, or TXT file for similarity analysis.</p>
+            </div>
+          </div>
+          <SubmissionForm
+            key={id}
+            minimumWords={minimumWords}
+            onFileSubmit={handleFileSubmit}
+            onSubmit={handleSubmit}
+            submitting={submitting}
+          />
+        </section>
+
+        <aside className="pg-section-card">
+          <span className="pg-eyebrow">Latest analysis</span>
+          <h2 className="mb-3">Submission summary</h2>
+          {submittedRecord ? (
+            <div className="text-center">
+              <div
+                className="pg-orb my-3"
+                style={{ '--progress': `${Math.min(100, Math.max(0, similarityPct)) * 3.6}deg` }}
+              >
+                <div>
+                  <strong>{similarityPct.toFixed(1)}%</strong>
+                  <span>similarity</span>
+                </div>
+              </div>
+              <p className="mb-2">
+                <span
+                  className={`pg-badge ${
+                    submittedRecord.flagged ? 'pg-badge--danger' : 'pg-badge--success'
+                  }`}
+                >
+                  {submittedRecord.flagged ? 'Flagged for review' : 'Submitted'}
+                </span>
+              </p>
+              <p className="small mb-3">
+                {submittedRecord.wordCount ?? 0} words · {submittedRecord.filename || 'submission.txt'}
+              </p>
+              {submittedRecord._id && (
+                <Link
+                  className="btn btn-outline-primary btn-sm w-100"
+                  to={`/submissions/${submittedRecord._id}`}
+                >
+                  Open full submission detail
+                </Link>
+              )}
+            </div>
+          ) : (
+            <div className="pg-empty-state">
+              <div className="mb-2 d-flex justify-content-center">
+                <PgIcon name="reports" size={24} />
+              </div>
+              <strong>Ready for submission</strong>
+              Submit your text or document to see your similarity score and word count here.
+            </div>
+          )}
+        </aside>
+      </div>
     </main>
   )
 }

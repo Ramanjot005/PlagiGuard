@@ -141,21 +141,28 @@ export default function Settings() {
   }
 
   return (
-    <main className="pg-page pg-narrow-page">
+    <main className="pg-page">
       <Link className="pg-back-link" to={backPath}>
         {backLabel}
       </Link>
 
-      <div className="pg-page-heading">
+      <section className="pg-settings-hero">
         <div>
-          <p className="pg-eyebrow">Instructor controls</p>
-          <h1>Similarity settings</h1>
+          <span className="pg-eyebrow">Control center</span>
+          <h1>Analysis Settings</h1>
           <p>
             Configure global n-gram tokenization, flagging thresholds, and default minimum word
-            requirements.
+            requirements across student coursework.
           </p>
         </div>
-      </div>
+        <div className="pg-settings-engine-badge">
+          <span className="pg-engine-dot" />
+          <div>
+            <strong>Jaccard + n-gram</strong>
+            <small>Backend similarity analysis</small>
+          </div>
+        </div>
+      </section>
 
       {loading && <Loading label="Loading similarity settings..." />}
 
@@ -171,33 +178,14 @@ export default function Settings() {
       )}
 
       {!loading && savedSettings && (
-        <>
-          <section className="pg-stat-grid" aria-label="Active configuration">
-            <div className="pg-stat-card">
-              <span>N-gram size</span>
-              <strong>{savedSettings.ngramSize}-gram</strong>
-            </div>
-            <div className="pg-stat-card">
-              <span>Similarity threshold</span>
-              <strong>{savedSettings.similarityThreshold}%</strong>
-            </div>
-            <div className="pg-stat-card">
-              <span>Min matching n-grams</span>
-              <strong>{savedSettings.minimumMatchingNGrams}</strong>
-            </div>
-            <div className="pg-stat-card">
-              <span>Default minimum words</span>
-              <strong>{savedSettings.minimumWords}</strong>
-            </div>
-          </section>
-
-          <section className="pg-section">
+        <div className="pg-settings-layout">
+          <section className="pg-section-card">
             <div className="pg-section-heading">
               <div>
-                <h2>Update analysis parameters</h2>
+                <span className="pg-eyebrow">Rules</span>
+                <h2>Comparison settings</h2>
                 <p>
-                  Saving changes to n-gram size, threshold, or matching n-grams automatically
-                  recalculates existing submissions and reports.
+                  Saving changes automatically recalculates existing submissions and reports.
                 </p>
               </div>
             </div>
@@ -209,13 +197,18 @@ export default function Settings() {
               </div>
             )}
 
-            <form className="pg-form-card" onSubmit={handleSubmit} noValidate>
-              <div className="row g-3">
-                <div className="col-md-6">
-                  <label className="form-label" htmlFor="settings-ngram-size">
-                    N-gram size (1–10)
-                  </label>
+            <form className="pg-form-card border-0 p-0 shadow-none" onSubmit={handleSubmit} noValidate>
+              <div className="pg-setting-control">
+                <div className="pg-setting-copy">
+                  <div className="pg-setting-icon">#</div>
+                  <div>
+                    <h3>N-Gram size (1–10)</h3>
+                    <p>Number of consecutive normalized words grouped into each n-gram.</p>
+                  </div>
+                </div>
+                <div className="pg-setting-input-wrap">
                   <input
+                    aria-label="N-gram size"
                     className="form-control"
                     id="settings-ngram-size"
                     max={10}
@@ -227,16 +220,20 @@ export default function Settings() {
                     type="number"
                     value={values.ngramSize}
                   />
-                  <div className="form-text">
-                    Number of consecutive normalized words grouped into each n-gram (default: 3).
+                </div>
+              </div>
+
+              <div className="pg-setting-control">
+                <div className="pg-setting-copy">
+                  <div className="pg-setting-icon">∩</div>
+                  <div>
+                    <h3>Minimum matching n-grams (≥ 1)</h3>
+                    <p>Minimum shared n-grams required in addition to the percentage threshold.</p>
                   </div>
                 </div>
-
-                <div className="col-md-6">
-                  <label className="form-label" htmlFor="settings-min-matching">
-                    Minimum matching n-grams (≥ 1)
-                  </label>
+                <div className="pg-setting-input-wrap">
                   <input
+                    aria-label="Minimum matching n-grams"
                     className="form-control"
                     id="settings-min-matching"
                     min={1}
@@ -247,27 +244,20 @@ export default function Settings() {
                     type="number"
                     value={values.minimumMatchingNGrams}
                   />
-                  <div className="form-text">
-                    Minimum shared n-grams required in addition to the percentage threshold.
+                </div>
+              </div>
+
+              <div className="pg-setting-control">
+                <div className="pg-setting-copy">
+                  <div className="pg-setting-icon">%</div>
+                  <div>
+                    <h3>Similarity threshold (0–100%)</h3>
+                    <p>Pairs meeting or exceeding this percentage and n-gram count are flagged.</p>
                   </div>
                 </div>
-
-                <div className="col-md-6">
-                  <label className="form-label" htmlFor="settings-threshold">
-                    Similarity threshold (0–100%)
-                  </label>
-                  <div className="d-flex align-items-center gap-3">
-                    <input
-                      className="form-range"
-                      id="settings-threshold"
-                      max={100}
-                      min={0}
-                      name="similarityThreshold"
-                      onChange={updateField}
-                      step={1}
-                      type="range"
-                      value={Number(values.similarityThreshold) || 0}
-                    />
+                <div className="pg-range-panel">
+                  <div className="pg-range-value">
+                    <strong>{Number(values.similarityThreshold) || 0}%</strong>
                     <input
                       aria-label="Similarity threshold percentage"
                       className="form-control"
@@ -277,21 +267,42 @@ export default function Settings() {
                       onChange={updateField}
                       required
                       step="any"
-                      style={{ width: '96px' }}
+                      style={{ width: '88px' }}
                       type="number"
                       value={values.similarityThreshold}
                     />
                   </div>
-                  <div className="form-text">
-                    Pairs meeting or exceeding this percentage and minimum n-gram count are flagged.
+                  <input
+                    aria-label="Similarity threshold slider"
+                    className="form-range"
+                    id="settings-threshold"
+                    max={100}
+                    min={0}
+                    name="similarityThreshold"
+                    onChange={updateField}
+                    step={1}
+                    type="range"
+                    value={Number(values.similarityThreshold) || 0}
+                  />
+                  <div className="pg-threshold-scale">
+                    <span>0%</span>
+                    <span>50%</span>
+                    <span>100%</span>
                   </div>
                 </div>
+              </div>
 
-                <div className="col-md-6">
-                  <label className="form-label" htmlFor="settings-min-words">
-                    Default minimum words (5–5000)
-                  </label>
+              <div className="pg-setting-control">
+                <div className="pg-setting-copy">
+                  <div className="pg-setting-icon">Aa</div>
+                  <div>
+                    <h3>Default minimum words (5–5000)</h3>
+                    <p>Used whenever an assignment does not specify its own minimum word count.</p>
+                  </div>
+                </div>
+                <div className="pg-setting-input-wrap">
                   <input
+                    aria-label="Default minimum words"
                     className="form-control"
                     id="settings-min-words"
                     max={5000}
@@ -303,13 +314,18 @@ export default function Settings() {
                     type="number"
                     value={values.minimumWords}
                   />
-                  <div className="form-text">
-                    Used whenever an assignment does not specify its own minimum word count.
-                  </div>
                 </div>
               </div>
 
-              <div className="d-flex gap-2 flex-wrap mt-4">
+              <div className="pg-settings-note">
+                <span>ⓘ</span>
+                <div>
+                  <strong>Instructor-only setting</strong>
+                  <p>Changes are saved to the server and applied across student coursework.</p>
+                </div>
+              </div>
+
+              <div className="d-flex gap-2 flex-wrap mt-3">
                 <button className="btn btn-primary" disabled={saving} type="submit">
                   {saving ? 'Saving & recalculating...' : 'Save settings'}
                 </button>
@@ -324,7 +340,38 @@ export default function Settings() {
               </div>
             </form>
           </section>
-        </>
+
+          <aside className="pg-settings-side">
+            <section className="pg-section-card">
+              <span className="pg-eyebrow">Current profile</span>
+              <div className="pg-setting-stat">
+                <strong>{values.ngramSize}-gram</strong>
+                <span>Grouping</span>
+              </div>
+              <div className="pg-setting-stat">
+                <strong>{values.similarityThreshold}%</strong>
+                <span>Flag threshold</span>
+              </div>
+              <div className="pg-setting-stat">
+                <strong>{values.minimumMatchingNGrams}</strong>
+                <span>Min matching n-grams</span>
+              </div>
+              <div className="pg-setting-stat">
+                <strong>{values.minimumWords}</strong>
+                <span>Minimum words</span>
+              </div>
+            </section>
+
+            <section className="pg-section-card">
+              <span className="pg-eyebrow">Guidance</span>
+              <h2 className="mb-2">Practical defaults</h2>
+              <p className="small mb-0">
+                Use 3-grams for a balanced comparison. Keep the threshold aligned with your
+                institution&apos;s review policy rather than treating one score as proof by itself.
+              </p>
+            </section>
+          </aside>
+        </div>
       )}
     </main>
   )

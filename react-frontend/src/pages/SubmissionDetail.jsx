@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import ErrorMessage from '../components/ErrorMessage.jsx'
 import Loading from '../components/Loading.jsx'
+import PgIcon from '../components/PgIcon.jsx'
 import { useAuth } from '../context/auth.js'
 import {
   fetchSubmissionDetail,
@@ -176,7 +177,7 @@ export default function SubmissionDetail() {
     : '← Back to student dashboard'
 
   return (
-    <main className="pg-page pg-narrow-page">
+    <main className="pg-page">
       <Link className="pg-back-link" to={backPath}>
         {backLabel}
       </Link>
@@ -197,39 +198,68 @@ export default function SubmissionDetail() {
         </div>
         <div>
           <span
-            className={`badge ${flagged ? 'text-bg-danger' : 'text-bg-success'}`}
+            className={`pg-badge ${flagged ? 'pg-badge--danger' : 'pg-badge--success'}`}
           >
             {submission.status || (flagged ? 'flagged' : 'submitted')}
           </span>
         </div>
       </div>
 
+      <div className={`pg-report-alert ${flagged ? 'pg-report-alert--danger' : 'pg-report-alert--safe'}`}>
+        <div className="pg-report-alert-icon">{flagged ? '!' : '✓'}</div>
+        <div>
+          <strong>
+            {flagged ? 'Flagged for instructor review' : 'Below similarity review threshold'}
+          </strong>
+          <p>
+            {flagged
+              ? 'This submission exceeded the configured similarity threshold. Inspect the matching n-grams and submitted text below before making any academic decision.'
+              : 'Similarity measures shared wording within saved submissions. Review context and feedback below.'}
+          </p>
+        </div>
+      </div>
+
       <section className="pg-stat-grid" aria-label="Submission metrics">
-        <div className="pg-stat-card">
+        <div className="pg-stat-card pg-stat-card--blue">
+          <div className="pg-stat-icon">
+            <PgIcon name="reports" size={18} />
+          </div>
           <span>Submitted file</span>
           <strong className="pg-stat-filename">
             {submission.filename || 'submission.txt'}
           </strong>
+          <div className="pg-stat-foot">Uploaded or typed work</div>
         </div>
-        <div className="pg-stat-card">
+        <div className="pg-stat-card pg-stat-card--purple">
+          <div className="pg-stat-icon">
+            <PgIcon name="assignments" size={18} />
+          </div>
           <span>Word count</span>
           <strong>{submission.wordCount ?? 0}</strong>
+          <div className="pg-stat-foot">Normalized tokens</div>
         </div>
-        <div className="pg-stat-card">
+        <div className={`pg-stat-card ${flagged ? 'pg-stat-card--red' : 'pg-stat-card--green'}`}>
+          <div className="pg-stat-icon">
+            <PgIcon name="shield" size={18} />
+          </div>
           <span>Max similarity</span>
           <strong>{Number(maxSimilarity).toFixed(1)}%</strong>
+          <div className="pg-stat-foot">Highest pair overlap</div>
         </div>
-        <div className="pg-stat-card">
+        <div className="pg-stat-card pg-stat-card--green">
+          <div className="pg-stat-icon">
+            <PgIcon name="results" size={18} />
+          </div>
           <span>Marks</span>
           <strong>{isGraded ? `${submission.marks} / ${maxMarks}` : 'Ungraded'}</strong>
+          <div className="pg-stat-foot">{isGraded ? 'Recorded by instructor' : 'Awaiting grading'}</div>
         </div>
       </section>
 
       <section className="pg-section">
         <div className="pg-report-meta">
           <span>
-            Flagged status:{' '}
-            <strong>{flagged ? 'Flagged for review' : 'Clear'}</strong>
+            Flagged status: <strong>{flagged ? 'Flagged for review' : 'Clear'}</strong>
           </span>
           {submission.analysis?.ngramSize != null && (
             <span>
@@ -256,9 +286,10 @@ export default function SubmissionDetail() {
         </div>
       </section>
 
-      <section className="pg-section">
+      <section className="pg-section pg-section-card">
         <div className="pg-section-heading">
           <div>
+            <span className="pg-eyebrow">Matching evidence</span>
             <h2>Matching n-grams ({matchingNGrams.length})</h2>
             <p>Shared word sequences identified against other student submissions.</p>
           </div>
@@ -268,58 +299,53 @@ export default function SubmissionDetail() {
             No matching n-grams were detected for this submission.
           </div>
         ) : (
-          <div className="pg-form-card">
-            <div className="pg-ngram-list">
-              {matchingNGrams.map((gram, index) => (
-                <span
-                  className="badge text-bg-light border text-dark pg-ngram-chip"
-                  key={`${gram}-${index}`}
-                >
-                  {gram}
-                </span>
-              ))}
-            </div>
+          <div className="pg-ngram-list">
+            {matchingNGrams.map((gram, index) => (
+              <span className="pg-ngram-chip" key={`${gram}-${index}`}>
+                {gram}
+              </span>
+            ))}
           </div>
         )}
       </section>
 
-      <section className="pg-section">
-        <div className="pg-section-heading">
-          <div>
-            <h2>Submitted text</h2>
-            <p>Full text evaluated by the PlagiGuard similarity engine.</p>
+      <div className="pg-dashboard-grid mt-4">
+        <section className="pg-section-card">
+          <div className="pg-section-heading">
+            <div>
+              <span className="pg-eyebrow">Submission content</span>
+              <h2>Submitted text</h2>
+              <p>Full text evaluated by the PlagiGuard similarity engine.</p>
+            </div>
           </div>
-        </div>
-        <div className="pg-form-card">
           <pre className="pg-submission-pre">
             {submission.text || 'No submission text available.'}
           </pre>
-        </div>
-      </section>
+        </section>
 
-      <section className="pg-section">
-        <div className="pg-section-heading">
-          <div>
-            <h2>{isInstructor ? 'Evaluation & grading' : 'Marks & instructor feedback'}</h2>
-            <p>
-              {isInstructor
-                ? `Assign marks (0–${maxMarks}), review status, and feedback for this student.`
-                : 'Review marks and feedback recorded by your instructor.'}
-            </p>
+        <section className="pg-section-card">
+          <div className="pg-section-heading">
+            <div>
+              <span className="pg-eyebrow">Instructor review</span>
+              <h2>{isInstructor ? 'Evaluation & grading' : 'Marks & instructor feedback'}</h2>
+              <p>
+                {isInstructor
+                  ? `Assign marks (0–${maxMarks}), review status, and feedback for this student.`
+                  : 'Review marks and feedback recorded by your instructor.'}
+              </p>
+            </div>
           </div>
-        </div>
 
-        {isInstructor ? (
-          <>
-            {gradeError && <ErrorMessage error={gradeError} />}
-            {gradeSuccess && (
-              <div className="alert alert-success" role="status">
-                {gradeSuccess}
-              </div>
-            )}
-            <form className="pg-form-card" onSubmit={handleGradeSubmit} noValidate>
-              <div className="row g-3">
-                <div className="col-md-6">
+          {isInstructor ? (
+            <>
+              {gradeError && <ErrorMessage error={gradeError} />}
+              {gradeSuccess && (
+                <div className="alert alert-success" role="status">
+                  {gradeSuccess}
+                </div>
+              )}
+              <form onSubmit={handleGradeSubmit} noValidate>
+                <div className="mb-3">
                   <label className="form-label" htmlFor="grade-marks">
                     Marks (0 – {maxMarks})
                   </label>
@@ -336,7 +362,7 @@ export default function SubmissionDetail() {
                   />
                 </div>
 
-                <div className="col-md-6">
+                <div className="mb-3">
                   <label className="form-label" htmlFor="grade-status">
                     Submission status
                   </label>
@@ -354,7 +380,7 @@ export default function SubmissionDetail() {
                   </select>
                 </div>
 
-                <div className="col-12">
+                <div className="mb-3">
                   <label className="form-label" htmlFor="grade-feedback">
                     Feedback
                   </label>
@@ -363,39 +389,46 @@ export default function SubmissionDetail() {
                     id="grade-feedback"
                     onChange={(event) => setFeedback(event.target.value)}
                     placeholder="Write constructive feedback for the student..."
-                    rows={4}
+                    rows={5}
                     value={feedback}
                   />
                 </div>
-              </div>
 
-              <div className="d-flex gap-2 flex-wrap mt-4">
-                <button className="btn btn-primary" disabled={saving} type="submit">
+                <button className="btn btn-primary w-100" disabled={saving} type="submit">
                   {saving ? 'Saving marks...' : 'Save marks & feedback'}
                 </button>
+              </form>
+            </>
+          ) : (
+            <div>
+              <div className="pg-result-box mb-3" style={{ gridTemplateColumns: '1fr 1fr' }}>
+                <div>
+                  <small>Marks</small>
+                  <strong>{isGraded ? `${submission.marks} / ${maxMarks}` : 'Not graded yet'}</strong>
+                </div>
+                <div>
+                  <small>Status</small>
+                  <strong>{submission.status || (flagged ? 'Flagged' : 'Submitted')}</strong>
+                </div>
               </div>
-            </form>
-          </>
-        ) : (
-          <div className="pg-form-card">
-            <p className="mb-2">
-              <strong>Marks:</strong>{' '}
-              {isGraded ? `${submission.marks} / ${maxMarks}` : 'Not graded yet'}
-            </p>
-            <p className="mb-0">
-              <strong>Feedback:</strong>{' '}
-              {submission.feedback || 'No feedback recorded yet.'}
-            </p>
-            {!isGraded && assignmentId && (
-              <div className="mt-3">
-                <Link className="btn btn-outline-primary" to={`/submit/${assignmentId}`}>
-                  Submit new version
-                </Link>
+              <div className="pg-settings-note">
+                <span>✦</span>
+                <div>
+                  <strong>Instructor feedback</strong>
+                  <p>{submission.feedback || 'No feedback recorded yet.'}</p>
+                </div>
               </div>
-            )}
-          </div>
-        )}
-      </section>
+              {!isGraded && assignmentId && (
+                <div className="mt-3">
+                  <Link className="btn btn-primary w-100" to={`/submit/${assignmentId}`}>
+                    Submit new version
+                  </Link>
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+      </div>
     </main>
   )
 }
