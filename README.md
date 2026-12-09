@@ -9,6 +9,11 @@ PlagiGuard is a full-stack academic assignment management and similarity detecti
 
 Similarity detection uses **text normalization, tokenization, N-gram generation, and Jaccard similarity calculation**, with assignment-scoped, cross-student comparison and persisted MongoDB similarity reports.
 
+### Live Deployment Links
+- CE1 Frontend (Netlify): [https://plagiguard.netlify.app](https://plagiguard.netlify.app)
+- CE2 Backend (Render): [https://plagiguard-backend-1.onrender.com](https://plagiguard-backend-1.onrender.com)
+- React Frontend: Pending deployment
+
 ---
 
 ## 1. Project Folder Structure
