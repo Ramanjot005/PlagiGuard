@@ -15,6 +15,11 @@ const {
 } = require("../middleware/authMiddleware");
 const Assignment = require("../models/Assignment");
 const Submission = require("../models/Submission");
+const Feedback = require("../models/Feedback");
+const {
+  attachFeedbackToSubmissions,
+  resolveFeedbackStatus
+} = require("../controllers/feedbackController");
 const {
   analyzeSubmission,
   getPairwiseComparisons
@@ -114,12 +119,15 @@ router.get(
         });
       }
 
-      const submissions = await Submission.find({
+      const rawSubmissions = await Submission.find({
         assignment: assignmentId
       })
         .select("-text")
         .populate("student", "name email")
-        .sort({ submittedAt: -1 });
+        .sort({ submittedAt: -1 })
+        .lean();
+
+      const submissions = await attachFeedbackToSubmissions(rawSubmissions);
 
       return res.status(200).json({
         success: true,
@@ -153,7 +161,7 @@ router.get("/:id", protect, async (req, res) => {
 
     const submission = await Submission.findById(id)
       .populate("student", "name email")
-      .populate("assignment", "title course maxMarks createdBy");
+      .populate("assignment", "title course dueDate maxMarks createdBy");
 
     if (!submission) {
       return res.status(404).json({
@@ -196,10 +204,26 @@ router.get("/:id", protect, async (req, res) => {
       analysis = await analyzeSubmission(submission._id);
     }
 
+    const feedbackDetails = await Feedback.findOne({ submission: submission._id })
+      .populate("instructor", "name email")
+      .lean();
+
+    const submissionObj = submission.toObject();
+    submissionObj.feedbackDetails = feedbackDetails || null;
+    submissionObj.feedbackStatus = resolveFeedbackStatus(
+      submissionObj,
+      feedbackDetails
+    );
+    if (feedbackDetails && !submissionObj.grade && feedbackDetails.grade) {
+      submissionObj.grade = feedbackDetails.grade;
+    }
+
     return res.status(200).json({
       success: true,
-      submission,
-      analysis
+      serverTime: new Date().toISOString(),
+      submission: submissionObj,
+      analysis,
+      feedbackDetails: feedbackDetails || null
     });
   } catch (error) {
     console.error("Fetch submission error:", error.message);

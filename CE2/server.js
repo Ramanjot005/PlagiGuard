@@ -10,6 +10,7 @@ const authRoutes = require("./routes/authRoutes");
 const assignmentRoutes = require("./routes/assignmentRoutes");
 const submissionRoutes = require("./routes/submissionRoutes");
 const settingsRoutes = require("./routes/settingsRoutes");
+const feedbackRoutes = require("./routes/feedbackRoutes");
 
 const {
   protect,
@@ -52,6 +53,7 @@ app.use("/api/auth", authRoutes);
 app.use("/api/assignments", assignmentRoutes);
 app.use("/api/submissions", submissionRoutes);
 app.use("/api/settings", settingsRoutes);
+app.use("/api/feedback", feedbackRoutes);
 
 // Protected test route
 app.get("/api/protected", protect, (req, res) => {

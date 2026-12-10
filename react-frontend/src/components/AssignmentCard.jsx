@@ -1,4 +1,10 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import { getServerNowMs } from '../services/api.js'
+import {
+  getFeedbackStatusLabel,
+  isAssignmentDeadlinePassed,
+} from '../utils/workflow.js'
 
 function formatDate(value) {
   if (!value) return 'No deadline'
@@ -6,21 +12,21 @@ function formatDate(value) {
   const date = new Date(value)
   return Number.isNaN(date.getTime())
     ? 'No deadline'
-    : date.toLocaleDateString(undefined, {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
+    : date.toLocaleString(undefined, {
+        dateStyle: 'medium',
+        timeStyle: 'short',
       })
 }
 
-function getDeadlineInfo(value) {
+function getDeadlineInfo(value, nowMs) {
   if (!value) return { label: 'Open', state: 'normal' }
   const target = new Date(value)
   if (Number.isNaN(target.getTime())) return { label: 'Open', state: 'normal' }
 
-  const diffDays = Math.ceil((target.getTime() - Date.now()) / 86400000)
-  if (diffDays < 0) return { label: 'Past due', state: 'overdue' }
-  if (diffDays === 0) return { label: 'Due today', state: 'urgent' }
+  if (isAssignmentDeadlinePassed(value, nowMs)) return { label: 'Past due', state: 'overdue' }
+
+  const diffDays = Math.ceil((target.getTime() - nowMs) / 86400000)
+  if (diffDays <= 0) return { label: 'Due today', state: 'urgent' }
   if (diffDays <= 2) return { label: `${diffDays}d left`, state: 'urgent' }
   if (diffDays <= 7) return { label: `${diffDays}d left`, state: 'soon' }
   return { label: `${diffDays}d left`, state: 'normal' }
@@ -47,9 +53,11 @@ export default function AssignmentCard({
   status,
   submission = null,
   footer = null,
+  nowMs,
 }) {
+  const [fallbackNowMs] = useState(() => getServerNowMs())
   const displayedStatus = status || 'Available'
-  const deadline = getDeadlineInfo(assignment.dueDate)
+  const deadline = getDeadlineInfo(assignment.dueDate, nowMs ?? fallbackNowMs)
   const maxMarks = assignment.maxMarks ?? 100
   const isFlagged = Boolean(submission?.flagged)
 
@@ -96,15 +104,15 @@ export default function AssignmentCard({
               <strong>{Number(submission.maxSimilarity ?? 0).toFixed(1)}%</strong>
             </div>
             <div>
-              <small>Status</small>
-              <strong>{submission.flagged ? 'Flagged' : 'Received'}</strong>
+              <small>Feedback</small>
+              <strong>{getFeedbackStatusLabel(submission)}</strong>
             </div>
             <div>
               <small>Marks</small>
               <strong>
                 {submission.marks !== null && submission.marks !== undefined
                   ? `${submission.marks}/${maxMarks}`
-                  : 'Pending'}
+                  : submission.grade || 'Pending'}
               </strong>
             </div>
           </div>

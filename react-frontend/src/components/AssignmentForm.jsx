@@ -9,13 +9,23 @@ const EMPTY_VALUES = {
   minWords: '',
 }
 
+function toDateTimeLocalValue(value) {
+  if (!value) return ''
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
+  const pad = (part) => String(part).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(
+    date.getHours(),
+  )}:${pad(date.getMinutes())}`
+}
+
 function toFormValues(initialValues) {
   if (!initialValues) return EMPTY_VALUES
   return {
     title: initialValues.title || '',
     course: initialValues.course || '',
     description: initialValues.description || '',
-    dueDate: initialValues.dueDate ? String(initialValues.dueDate).slice(0, 10) : '',
+    dueDate: toDateTimeLocalValue(initialValues.dueDate),
     maxMarks:
       initialValues.maxMarks !== undefined && initialValues.maxMarks !== null
         ? String(initialValues.maxMarks)
@@ -44,11 +54,19 @@ export default function AssignmentForm({
   async function handleSubmit(event) {
     event.preventDefault()
 
+    let normalizedDueDate = null
+    if (values.dueDate) {
+      const parsedDueDate = new Date(values.dueDate)
+      normalizedDueDate = Number.isNaN(parsedDueDate.getTime())
+        ? values.dueDate
+        : parsedDueDate.toISOString()
+    }
+
     const assignment = {
       title: values.title.trim(),
       course: values.course.trim(),
       description: values.description.trim(),
-      dueDate: values.dueDate || null,
+      dueDate: normalizedDueDate,
       maxMarks: Number(values.maxMarks),
       minWords: values.minWords ? Number(values.minWords) : null,
     }
@@ -102,7 +120,7 @@ export default function AssignmentForm({
             id="assignment-deadline"
             name="dueDate"
             onChange={updateField}
-            type="date"
+            type="datetime-local"
             value={values.dueDate}
           />
         </div>

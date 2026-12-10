@@ -5,7 +5,16 @@ import ErrorMessage from '../components/ErrorMessage.jsx'
 import Loading from '../components/Loading.jsx'
 import PgIcon from '../components/PgIcon.jsx'
 import { useAuth } from '../context/auth.js'
-import { fetchAssignments, fetchMySubmissions, getApiErrorMessage } from '../services/api.js'
+import {
+  fetchAssignments,
+  fetchMySubmissions,
+  getApiErrorMessage,
+  getServerNowMs,
+} from '../services/api.js'
+import {
+  getFeedbackStatusLabel,
+  isAssignmentDeadlinePassed,
+} from '../utils/workflow.js'
 
 export default function StudentDashboard() {
   const { user } = useAuth()
@@ -14,6 +23,7 @@ export default function StudentDashboard() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
+  const [serverNowMs, setServerNowMs] = useState(() => getServerNowMs())
 
   useEffect(() => {
     const controller = new AbortController()
@@ -25,6 +35,7 @@ export default function StudentDashboard() {
       .then(([assignmentList, submissionList]) => {
         setAssignments(assignmentList)
         setSubmissions(submissionList)
+        setServerNowMs(getServerNowMs())
       })
       .catch((requestError) => {
         if (!controller.signal.aborted) setError(getApiErrorMessage(requestError))
@@ -58,8 +69,11 @@ export default function StudentDashboard() {
     .sort((a, b) => new Date(a.createdAt || a.submittedAt || 0) - new Date(b.createdAt || b.submittedAt || 0))
     .slice(-7)
   const chartMax = Math.max(100, ...chartItems.map((s) => Number(s.maxSimilarity) || 0))
-  const firstSubmitTarget = availableAssignments[0]?._id
-    ? `/submit/${availableAssignments[0]._id}`
+  const openAssignment = availableAssignments.find(
+    (assignment) => !isAssignmentDeadlinePassed(assignment.dueDate, serverNowMs),
+  )
+  const firstSubmitTarget = openAssignment?._id
+    ? `/submit/${openAssignment._id}`
     : '/assignments'
 
   function retry() {
@@ -247,14 +261,18 @@ export default function StudentDashboard() {
               </div>
             ) : (
               <div className="pg-cards-grid">
-                {availableAssignments.slice(0, 3).map((assignment) => (
-                  <AssignmentCard
-                    key={assignment._id}
-                    actionLabel="Submit assignment"
-                    actionTo={`/submit/${assignment._id}`}
-                    assignment={assignment}
-                  />
-                ))}
+                {availableAssignments.slice(0, 3).map((assignment) => {
+                  const pastDue = isAssignmentDeadlinePassed(assignment.dueDate, serverNowMs)
+                  return (
+                    <AssignmentCard
+                      key={assignment._id}
+                      actionLabel={pastDue ? 'Deadline passed' : 'Submit assignment'}
+                      actionTo={`/submit/${assignment._id}`}
+                      assignment={assignment}
+                      nowMs={serverNowMs}
+                    />
+                  )
+                })}
               </div>
             )}
           </section>
@@ -275,44 +293,66 @@ export default function StudentDashboard() {
               </div>
             ) : (
               <div className="pg-submission-list">
-                {submissions.slice(0, 5).map((submission) => (
-                  <article className="pg-submission-row" key={submission._id}>
-                    <div className="pg-submission-row-main">
-                      <div
-                        className={`pg-activity-dot${submission.flagged ? ' is-flagged' : ''}`}
-                      />
-                      <div>
-                        <strong>{submission.assignment?.title || 'Assignment'}</strong>
-                        <span>
-                          {submission.assignment?.course || 'Course not provided'}
-                          {submission.marks !== null && submission.marks !== undefined
-                            ? ` · Marks: ${submission.marks}/${submission.assignment?.maxMarks ?? 100}`
-                            : ' · Ungraded'}
-                        </span>
-                        {submission.feedback && (
-                          <span>Feedback: {submission.feedback}</span>
-                        )}
+                {submissions.slice(0, 5).map((submission) => {
+                  const feedbackStatus = getFeedbackStatusLabel(submission)
+                  const hasFeedback = feedbackStatus === 'Feedback Provided'
+                  const writtenFeedback =
+                    submission.feedbackDetails?.writtenFeedback || submission.feedback || ''
+                  const suggestions =
+                    submission.feedbackDetails?.improvementSuggestions || ''
+                  const gradeText =
+                    submission.feedbackDetails?.grade || submission.grade || ''
+
+                  return (
+                    <article className="pg-submission-row" key={submission._id}>
+                      <div className="pg-submission-row-main">
+                        <div
+                          className={`pg-activity-dot${submission.flagged ? ' is-flagged' : ''}`}
+                        />
+                        <div>
+                          <strong>{submission.assignment?.title || 'Assignment'}</strong>
+                          <span>
+                            {submission.assignment?.course || 'Course not provided'}
+                            {submission.marks !== null && submission.marks !== undefined
+                              ? ` · Marks: ${submission.marks}/${submission.assignment?.maxMarks ?? 100}`
+                              : ' · Ungraded'}
+                            {gradeText ? ` · Grade: ${gradeText}` : ''}
+                          </span>
+                          {writtenFeedback && (
+                            <span>Feedback: {writtenFeedback}</span>
+                          )}
+                          {suggestions && (
+                            <span>Suggestions: {suggestions}</span>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                    <div className="pg-submission-status">
-                      <span
-                        className={`pg-badge ${
-                          submission.flagged ? 'pg-badge--danger' : 'pg-badge--success'
-                        }`}
-                      >
-                        {submission.status || (submission.flagged ? 'Flagged' : 'Submitted')}
-                      </span>
-                      <span>{Number(submission.maxSimilarity ?? 0).toFixed(1)}% similarity</span>
-                      <span>{submission.wordCount ?? 0} words</span>
-                      <Link
-                        className="btn btn-sm btn-outline-primary"
-                        to={`/submissions/${submission._id}`}
-                      >
-                        View
-                      </Link>
-                    </div>
-                  </article>
-                ))}
+                      <div className="pg-submission-status">
+                        <span
+                          className={`pg-badge ${
+                            hasFeedback ? 'pg-badge--success' : 'pg-badge--warning'
+                          }`}
+                        >
+                          {feedbackStatus}
+                        </span>
+                        <span
+                          className={`pg-badge ${
+                            submission.flagged ? 'pg-badge--danger' : 'pg-badge--success'
+                          }`}
+                        >
+                          {submission.status || (submission.flagged ? 'Flagged' : 'Submitted')}
+                        </span>
+                        <span>{Number(submission.maxSimilarity ?? 0).toFixed(1)}% similarity</span>
+                        <span>{submission.wordCount ?? 0} words</span>
+                        <Link
+                          className="btn btn-sm btn-outline-primary"
+                          to={`/submissions/${submission._id}`}
+                        >
+                          {hasFeedback ? 'View feedback' : 'View'}
+                        </Link>
+                      </div>
+                    </article>
+                  )
+                })}
               </div>
             )}
           </section>

@@ -41,10 +41,27 @@ const submissionSchema = new mongoose.Schema(
       min: 0
     },
 
+    grade: {
+      type: String,
+      default: "",
+      trim: true
+    },
+
     feedback: {
       type: String,
       default: "",
       trim: true
+    },
+
+    feedbackStatus: {
+      type: String,
+      enum: ["Pending Feedback", "Feedback Provided"],
+      default: "Pending Feedback"
+    },
+
+    feedbackUpdatedAt: {
+      type: Date,
+      default: null
     },
 
     markedAt: {

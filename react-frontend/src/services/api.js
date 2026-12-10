@@ -2,6 +2,20 @@ import apiClient from '../apiClient.js'
 
 export { AUTH_TOKEN_KEY } from '../apiClient.js'
 
+let serverClockOffsetMs = 0
+
+function syncServerClock(serverTime) {
+  if (!serverTime) return
+  const parsed = Date.parse(serverTime)
+  if (!Number.isNaN(parsed)) {
+    serverClockOffsetMs = parsed - Date.now()
+  }
+}
+
+export function getServerNowMs() {
+  return Date.now() + serverClockOffsetMs
+}
+
 function expectArray(value, label) {
   if (!Array.isArray(value)) throw new Error(`The backend returned an invalid ${label} response.`)
   return value
@@ -25,11 +39,13 @@ export async function updateProfile(updates, config = {}) {
 
 export async function fetchAssignments(config = {}) {
   const { data } = await apiClient.get('/assignments', config)
+  syncServerClock(data.serverTime)
   return expectArray(data.data, 'assignments')
 }
 
 export async function fetchAssignment(id, config = {}) {
   const { data } = await apiClient.get(`/assignments/${id}`, config)
+  syncServerClock(data.serverTime)
   if (!data.assignment || typeof data.assignment !== 'object') {
     throw new Error('The backend returned an invalid assignment response.')
   }
@@ -72,13 +88,44 @@ export async function fetchAssignmentSubmissions(assignmentId, config = {}) {
 
 export async function fetchSubmissionDetail(id, config = {}) {
   const { data } = await apiClient.get(`/submissions/${id}`, config)
+  syncServerClock(data.serverTime)
   if (!data.submission || typeof data.submission !== 'object') {
     throw new Error('The backend returned an invalid submission response.')
   }
   return {
     submission: data.submission,
     analysis: data.analysis ?? null,
+    feedbackDetails: data.feedbackDetails ?? data.submission.feedbackDetails ?? null,
   }
+}
+
+export async function fetchSubmissionReports(config = {}) {
+  const { data } = await apiClient.get('/submissions/reports', config)
+  return expectArray(data.submissions, 'submission reports')
+}
+
+export async function fetchMyFeedbacks(config = {}) {
+  const { data } = await apiClient.get('/feedback/my', config)
+  return expectArray(data.feedbacks, 'feedbacks')
+}
+
+export async function fetchSubmissionFeedback(submissionId, config = {}) {
+  const { data } = await apiClient.get(`/feedback/submission/${submissionId}`, config)
+  if (data.success !== true) {
+    throw new Error(data.message || 'Unable to load submission feedback.')
+  }
+  return {
+    feedbackStatus: data.feedbackStatus || 'Pending Feedback',
+    feedback: data.feedback ?? null,
+  }
+}
+
+export async function saveSubmissionFeedback(submissionId, payload, config = {}) {
+  const { data } = await apiClient.put(`/feedback/submission/${submissionId}`, payload, config)
+  if (data.success !== true || !data.feedback) {
+    throw new Error(data.message || 'Unable to save submission feedback.')
+  }
+  return data
 }
 
 export async function gradeSubmission(id, payload, config = {}) {

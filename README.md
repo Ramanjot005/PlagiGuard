@@ -152,7 +152,11 @@ Flagged / Submitted Status + Persisted SimilarityReport
    PORT=5000
    MONGODB_URI=mongodb://127.0.0.1:27017/plagiguard
    JWT_SECRET=your_secure_jwt_secret_key
-   TEST_INSTRUCTOR_PASSWORD=your_test_instructor_password
+
+   # Local development instructor setup (never commit real passwords)
+   INSTRUCTOR_NAME=Local Instructor
+   INSTRUCTOR_EMAIL=instructor@plagiguard.local
+   INSTRUCTOR_PASSWORD=replace_with_a_strong_password
    ```
 2. **React Frontend (`react-frontend/.env`):** Copy `react-frontend/.env.example` to `react-frontend/.env` and configure:
    ```env
@@ -168,13 +172,30 @@ Flagged / Submitted Status + Persisted SimilarityReport
 ```bash
 cd CE2
 npm install
-# Optional: seed test instructor account using TEST_INSTRUCTOR_PASSWORD from env / CE2/.env
-node createInstructor.js
 # Start server (http://localhost:5000)
 npm start
 # Or development watch mode:
 npm run dev
 ```
+
+### Creating a Local Instructor Account (Development Only)
+Public registration (`POST /api/auth/register` and the React `/register` page) intentionally creates **student** accounts only. To log in as an instructor during local development:
+
+1. Ensure `CE2/.env` points to your **local** MongoDB database (`mongodb://127.0.0.1:27017/plagiguard` or `localhost`) and `NODE_ENV` is not `production`.
+2. Set `INSTRUCTOR_EMAIL`, `INSTRUCTOR_PASSWORD` (at least 8 characters), and optionally `INSTRUCTOR_NAME` in `CE2/.env` or your shell environment.
+3. Run the local setup script from `CE2/`:
+   ```bash
+   cd CE2
+   npm run seed:instructor
+   # Or:
+   node createInstructor.js
+   ```
+4. Sign in at the React `/login` page using that email and password.
+
+**Safety guarantees:**
+- The script refuses to run if `NODE_ENV=production`, in hosted deployment environments, or against remote/Atlas (`mongodb+srv://`) or production-named databases.
+- Passwords are hashed with `bcryptjs` (cost 12) and are never printed to logs.
+- Duplicate accounts with the same email are prevented.
 
 ### 2. Run `react-frontend/` (React + Vite Frontend)
 ```bash

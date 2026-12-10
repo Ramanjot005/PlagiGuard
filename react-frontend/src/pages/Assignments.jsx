@@ -4,7 +4,13 @@ import AssignmentCard from '../components/AssignmentCard.jsx'
 import ErrorMessage from '../components/ErrorMessage.jsx'
 import Loading from '../components/Loading.jsx'
 import { useAuth } from '../context/auth.js'
-import { fetchAssignments, fetchMySubmissions, getApiErrorMessage } from '../services/api.js'
+import {
+  fetchAssignments,
+  fetchMySubmissions,
+  getApiErrorMessage,
+  getServerNowMs,
+} from '../services/api.js'
+import { isAssignmentDeadlinePassed } from '../utils/workflow.js'
 
 export default function Assignments() {
   const { user } = useAuth()
@@ -14,7 +20,7 @@ export default function Assignments() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
-  const [nowMs] = useState(() => Date.now())
+  const [nowMs, setNowMs] = useState(() => getServerNowMs())
 
   useEffect(() => {
     const controller = new AbortController()
@@ -26,6 +32,7 @@ export default function Assignments() {
       .then(([assignmentList, submissionList = []]) => {
         setAssignments(assignmentList)
         setSubmissions(submissionList)
+        setNowMs(getServerNowMs())
       })
       .catch((requestError) => {
         if (!controller.signal.aborted) setError(getApiErrorMessage(requestError))
@@ -61,9 +68,7 @@ export default function Assignments() {
   }
 
   function isPastDue(dueDate) {
-    if (!dueDate) return false
-    const deadline = new Date(dueDate)
-    return !Number.isNaN(deadline.getTime()) && deadline.getTime() < nowMs
+    return isAssignmentDeadlinePassed(dueDate, nowMs)
   }
 
   return (
@@ -131,7 +136,7 @@ export default function Assignments() {
                     : submission
                       ? 'View submission'
                       : pastDue
-                        ? 'Submit late'
+                        ? 'Deadline passed'
                         : 'Submit assignment'
                 }
                 actionTo={
@@ -143,7 +148,7 @@ export default function Assignments() {
                 }
                 assignment={assignment}
                 footer={
-                  !isInstructor && submission ? (
+                  !isInstructor && submission && !pastDue ? (
                     <Link
                       className="btn btn-sm btn-outline-secondary"
                       to={`/submit/${assignment._id}`}
@@ -152,6 +157,7 @@ export default function Assignments() {
                     </Link>
                   ) : null
                 }
+                nowMs={nowMs}
                 status={submission ? submission.status || 'Submitted' : undefined}
                 submission={!isInstructor ? submission : null}
               />

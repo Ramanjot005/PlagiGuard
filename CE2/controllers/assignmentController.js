@@ -49,6 +49,7 @@ const getAssignments = async (req, res) => {
     return res.status(200).json({
       success: true,
       count: assignments.length,
+      serverTime: new Date().toISOString(),
       data: assignments
     });
   } catch (error) {

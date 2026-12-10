@@ -11,6 +11,7 @@ function formatBytes(bytes) {
 }
 
 export default function SubmissionForm({
+  deadlinePassed = false,
   minimumWords,
   onSubmit,
   onFileSubmit,
@@ -50,6 +51,7 @@ export default function SubmissionForm({
 
   async function handleSubmit(event) {
     event.preventDefault()
+    if (deadlinePassed) return
 
     if (mode === 'file') {
       if (!selectedFile || fileError || !onFileSubmit) return
@@ -75,6 +77,7 @@ export default function SubmissionForm({
       <div className="btn-group mb-3" role="group" aria-label="Submission input method">
         <button
           className={`btn btn-sm ${mode === 'text' ? 'btn-primary' : 'btn-outline-primary'}`}
+          disabled={deadlinePassed || submitting}
           onClick={() => setMode('text')}
           type="button"
         >
@@ -82,6 +85,7 @@ export default function SubmissionForm({
         </button>
         <button
           className={`btn btn-sm ${mode === 'file' ? 'btn-primary' : 'btn-outline-primary'}`}
+          disabled={deadlinePassed || submitting}
           onClick={() => setMode('file')}
           type="button"
         >
@@ -101,6 +105,7 @@ export default function SubmissionForm({
           </div>
           <textarea
             className="form-control pg-submission-textarea"
+            disabled={deadlinePassed || submitting}
             id="submission-text"
             onChange={(event) => setText(event.target.value)}
             placeholder="Write or paste your assignment here..."
@@ -121,6 +126,7 @@ export default function SubmissionForm({
           <input
             accept=".pdf,.docx,.txt"
             className="form-control"
+            disabled={deadlinePassed || submitting}
             id="submission-file"
             onChange={handleFileChange}
             ref={fileInputRef}
@@ -148,7 +154,7 @@ export default function SubmissionForm({
 
       <button
         className="btn btn-primary mt-3"
-        disabled={submitting || isTextInvalid || isFileInvalid}
+        disabled={deadlinePassed || submitting || isTextInvalid || isFileInvalid}
         type="submit"
       >
         {submitting ? 'Submitting...' : mode === 'file' ? 'Upload & submit file' : 'Submit & Analyze'}

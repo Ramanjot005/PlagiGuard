@@ -6,7 +6,8 @@
   "scripts": {
     "test": "node runTests.js",
     "start": "node server.js",
-    "dev": "node --watch server.js"
+    "dev": "node --watch server.js",
+    "seed:instructor": "node createInstructor.js"
   },
   "keywords": [],
   "author": "",

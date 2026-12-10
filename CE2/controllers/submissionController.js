@@ -3,12 +3,32 @@ const mongoose = require("mongoose");
 const Submission = require("../models/Submission");
 const Assignment = require("../models/Assignment");
 const Settings = require("../models/Settings");
+const Feedback = require("../models/Feedback");
+const {
+  attachFeedbackToSubmissions
+} = require("./feedbackController");
 
 const {
   getPairwiseComparisons,
   reanalyzeAllSubmissions,
   generateAssignmentSimilarityReport
 } = require("../services/similarityService");
+
+const DEADLINE_PASSED_MESSAGE =
+  "Submission deadline has passed. You can no longer submit this assignment.";
+
+function isDeadlinePassed(dueDate, nowMs = Date.now()) {
+  if (dueDate === null || dueDate === undefined || dueDate === "") {
+    return false;
+  }
+
+  const deadlineMs = new Date(dueDate).getTime();
+  if (Number.isNaN(deadlineMs)) {
+    return false;
+  }
+
+  return nowMs >= deadlineMs;
+}
 
 // POST /api/submissions
 // Create a submission and run similarity analysis.
@@ -29,6 +49,13 @@ const createSubmission = async (req, res) => {
       return res.status(404).json({
         success: false,
         message: "Assignment not found"
+      });
+    }
+
+    if (isDeadlinePassed(assignmentExists.dueDate)) {
+      return res.status(400).json({
+        success: false,
+        message: DEADLINE_PASSED_MESSAGE
       });
     }
 
@@ -127,12 +154,15 @@ const createSubmission = async (req, res) => {
 // Return only the logged-in student's submissions.
 const getMySubmissions = async (req, res) => {
   try {
-    const submissions = await Submission.find({
+    const rawSubmissions = await Submission.find({
       student: req.user.id
     })
       .select("-text")
       .populate("assignment", "title course dueDate maxMarks")
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1 })
+      .lean();
+
+    const submissions = await attachFeedbackToSubmissions(rawSubmissions);
 
     return res.status(200).json({
       success: true,
@@ -156,7 +186,7 @@ const getSubmissionReports = async (req, res) => {
     const myAssignments = await Assignment.find({ createdBy: req.user.id }).select("_id").lean();
     const assignmentIds = myAssignments.map(a => a._id);
 
-    const [submissions, comparisons] = await Promise.all([
+    const [rawSubmissions, comparisons] = await Promise.all([
       Submission.find({ assignment: { $in: assignmentIds } })
         .select("-text")
         .populate("student", "name email")
@@ -166,6 +196,8 @@ const getSubmissionReports = async (req, res) => {
 
       getPairwiseComparisons(assignmentIds)
     ]);
+
+    const submissions = await attachFeedbackToSubmissions(rawSubmissions);
 
     return res.status(200).json({
       success: true,
@@ -225,6 +257,15 @@ const updateSubmission = async (req, res) => {
       });
     }
 
+    const assignmentExists = await Assignment.findById(submission.assignment);
+
+    if (assignmentExists && isDeadlinePassed(assignmentExists.dueDate)) {
+      return res.status(400).json({
+        success: false,
+        message: DEADLINE_PASSED_MESSAGE
+      });
+    }
+
     const hasText = Object.prototype.hasOwnProperty.call(body, "text");
     const hasFilename = Object.prototype.hasOwnProperty.call(
       body,
@@ -249,7 +290,6 @@ const updateSubmission = async (req, res) => {
       const cleanText = body.text.trim();
       const wordCount = cleanText.split(/\s+/).filter(Boolean).length;
 
-      const assignmentExists = await Assignment.findById(submission.assignment);
       const settings = await Settings.findOne({ key: "global" }).lean();
       const globalMinWords = settings?.minimumWords ?? 20;
       const minimumWords = assignmentExists?.minWords ?? globalMinWords;
@@ -440,15 +480,43 @@ const gradeSubmission = async (req, res) => {
       });
     }
 
+    const cleanFeedback =
+      typeof feedback === "string" ? feedback.trim() : "";
+    const now = new Date();
+
     submission.set("marks", marks);
-    submission.set(
-      "feedback",
-      typeof feedback === "string" ? feedback.trim() : ""
-    );
+    submission.set("feedback", cleanFeedback);
+    if (cleanFeedback) {
+      submission.feedbackStatus = "Feedback Provided";
+      submission.feedbackUpdatedAt = now;
+    }
     submission.status = status || "graded";
-    submission.markedAt = new Date();
+    submission.markedAt = now;
 
     await submission.save();
+
+    if (cleanFeedback) {
+      const existingFeedback = await Feedback.findOne({ submission: submission._id });
+      if (existingFeedback) {
+        existingFeedback.instructor = req.user.id;
+        existingFeedback.writtenFeedback = cleanFeedback;
+        existingFeedback.marks = marks;
+        existingFeedback.status = "Feedback Provided";
+        existingFeedback.editedAt = now;
+        await existingFeedback.save();
+      } else {
+        await Feedback.create({
+          submission: submission._id,
+          assignment: submission.assignment._id,
+          student: submission.student,
+          instructor: req.user.id,
+          writtenFeedback: cleanFeedback,
+          marks,
+          status: "Feedback Provided",
+          editedAt: null
+        });
+      }
+    }
 
     return res.status(200).json({
       success: true,
@@ -470,6 +538,7 @@ module.exports = {
   getMySubmissions,
   getSubmissionReports,
   gradeSubmission,
-  updateSubmission
-
+  updateSubmission,
+  isDeadlinePassed,
+  DEADLINE_PASSED_MESSAGE
 };

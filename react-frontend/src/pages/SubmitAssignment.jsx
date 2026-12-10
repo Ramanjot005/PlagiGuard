@@ -8,9 +8,14 @@ import {
   fetchAssignment,
   fetchSettings,
   getApiErrorMessage,
+  getServerNowMs,
   submitAssignment,
   submitAssignmentFile,
 } from '../services/api.js'
+import {
+  DEADLINE_PASSED_MESSAGE,
+  isAssignmentDeadlinePassed,
+} from '../utils/workflow.js'
 
 function formatDate(value) {
   if (!value) return 'No deadline'
@@ -32,6 +37,7 @@ export default function SubmitAssignment() {
   const [warning, setWarning] = useState('')
   const [submittedRecord, setSubmittedRecord] = useState(null)
   const [reloadKey, setReloadKey] = useState(0)
+  const [serverNowMs, setServerNowMs] = useState(() => getServerNowMs())
   const error = errorState?.id === id ? errorState.message : ''
 
   useEffect(() => {
@@ -44,6 +50,7 @@ export default function SubmitAssignment() {
       .then(([assignmentData, settings]) => {
         setAssignment(assignmentData)
         setMinimumWords(assignmentData.minWords ?? settings.minimumWords)
+        setServerNowMs(getServerNowMs())
         setLoadedId(id)
         setErrorState(null)
         setSuccess('')
@@ -62,7 +69,30 @@ export default function SubmitAssignment() {
     return () => controller.abort()
   }, [id, reloadKey])
 
+  useEffect(() => {
+    if (!assignment?.dueDate) return undefined
+    const deadlineMs = new Date(assignment.dueDate).getTime()
+    if (Number.isNaN(deadlineMs)) return undefined
+
+    const remainingMs = deadlineMs - serverNowMs
+    if (remainingMs <= 0) return undefined
+
+    const delayMs = Math.min(remainingMs, 2147483647)
+    const timer = window.setTimeout(() => {
+      setServerNowMs(getServerNowMs())
+    }, delayMs)
+
+    return () => window.clearTimeout(timer)
+  }, [assignment?.dueDate, serverNowMs])
+
   async function handleSubmit(text) {
+    const currentServerNowMs = getServerNowMs()
+    setServerNowMs(currentServerNowMs)
+    if (isAssignmentDeadlinePassed(assignment?.dueDate, currentServerNowMs)) {
+      setErrorState({ id, message: DEADLINE_PASSED_MESSAGE })
+      return false
+    }
+
     setSubmitting(true)
     setErrorState(null)
     setSuccess('')
@@ -88,6 +118,13 @@ export default function SubmitAssignment() {
   }
 
   async function handleFileSubmit(file) {
+    const currentServerNowMs = getServerNowMs()
+    setServerNowMs(currentServerNowMs)
+    if (isAssignmentDeadlinePassed(assignment?.dueDate, currentServerNowMs)) {
+      setErrorState({ id, message: DEADLINE_PASSED_MESSAGE })
+      return false
+    }
+
     setSubmitting(true)
     setErrorState(null)
     setSuccess('')
@@ -135,6 +172,7 @@ export default function SubmitAssignment() {
   }
 
   const similarityPct = Number(submittedRecord?.maxSimilarity ?? 0)
+  const deadlinePassed = isAssignmentDeadlinePassed(assignment?.dueDate, serverNowMs)
 
   return (
     <main className="pg-page">
@@ -163,6 +201,11 @@ export default function SubmitAssignment() {
         </span>
       </div>
 
+      {deadlinePassed && (
+        <div className="alert alert-danger mb-3" role="alert">
+          {DEADLINE_PASSED_MESSAGE}
+        </div>
+      )}
       {error && <ErrorMessage className="mb-3" error={error} />}
       {success && (
         <div
@@ -202,6 +245,7 @@ export default function SubmitAssignment() {
           </div>
           <SubmissionForm
             key={id}
+            deadlinePassed={deadlinePassed}
             minimumWords={minimumWords}
             onFileSubmit={handleFileSubmit}
             onSubmit={handleSubmit}

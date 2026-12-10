@@ -10,13 +10,17 @@ import {
   createAssignment,
   deleteAssignment,
   fetchAssignments,
+  fetchSubmissionReports,
   getApiErrorMessage,
   updateAssignment,
 } from '../services/api.js'
+import { getFeedbackStatusLabel } from '../utils/workflow.js'
 
 export default function InstructorDashboard() {
   const { user } = useAuth()
   const [assignments, setAssignments] = useState([])
+  const [submissions, setSubmissions] = useState([])
+  const [feedbackFilter, setFeedbackFilter] = useState('all')
   const [searchQuery, setSearchQuery] = useState('')
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -31,8 +35,14 @@ export default function InstructorDashboard() {
   useEffect(() => {
     const controller = new AbortController()
 
-    fetchAssignments({ signal: controller.signal })
-      .then(setAssignments)
+    Promise.all([
+      fetchAssignments({ signal: controller.signal }),
+      fetchSubmissionReports({ signal: controller.signal }),
+    ])
+      .then(([assignmentList, submissionList]) => {
+        setAssignments(assignmentList)
+        setSubmissions(submissionList)
+      })
       .catch((requestError) => {
         if (!controller.signal.aborted) setError(getApiErrorMessage(requestError))
       })
@@ -122,6 +132,28 @@ export default function InstructorDashboard() {
     () => assignments.filter((a) => a.minWords != null).length,
     [assignments],
   )
+
+  const pendingFeedbackCount = useMemo(
+    () =>
+      submissions.filter(
+        (sub) => getFeedbackStatusLabel(sub) === 'Pending Feedback',
+      ).length,
+    [submissions],
+  )
+
+  const filteredSubmissions = useMemo(() => {
+    if (feedbackFilter === 'pending') {
+      return submissions.filter(
+        (sub) => getFeedbackStatusLabel(sub) === 'Pending Feedback',
+      )
+    }
+    if (feedbackFilter === 'provided') {
+      return submissions.filter(
+        (sub) => getFeedbackStatusLabel(sub) === 'Feedback Provided',
+      )
+    }
+    return submissions
+  }, [submissions, feedbackFilter])
 
   const filteredAssignments = useMemo(() => {
     const query = searchQuery.trim().toLowerCase()
@@ -344,6 +376,125 @@ export default function InstructorDashboard() {
                 />
               )
             })}
+          </div>
+        )}
+      </section>
+
+      <section className="pg-section pg-section-card">
+        <div className="pg-section-heading">
+          <div>
+            <span className="pg-eyebrow">Instructor feedback system</span>
+            <h2>Student submissions &amp; feedback ({submissions.length})</h2>
+            <p>
+              Open any submission to review work, provide written feedback, improvement suggestions,
+              and optional marks or grade.
+            </p>
+          </div>
+          {!loading && submissions.length > 0 && (
+            <div className="btn-group btn-group-sm" role="group" aria-label="Filter by feedback status">
+              <button
+                className={`btn ${feedbackFilter === 'all' ? 'btn-primary' : 'btn-outline-secondary'}`}
+                onClick={() => setFeedbackFilter('all')}
+                type="button"
+              >
+                All ({submissions.length})
+              </button>
+              <button
+                className={`btn ${feedbackFilter === 'pending' ? 'btn-primary' : 'btn-outline-secondary'}`}
+                onClick={() => setFeedbackFilter('pending')}
+                type="button"
+              >
+                Pending Feedback ({pendingFeedbackCount})
+              </button>
+              <button
+                className={`btn ${feedbackFilter === 'provided' ? 'btn-primary' : 'btn-outline-secondary'}`}
+                onClick={() => setFeedbackFilter('provided')}
+                type="button"
+              >
+                Feedback Provided ({submissions.length - pendingFeedbackCount})
+              </button>
+            </div>
+          )}
+        </div>
+
+        {loading && <Loading label="Loading student submissions..." />}
+        {!loading && submissions.length === 0 && (
+          <div className="pg-empty-state">
+            <strong>No student submissions yet</strong>
+            Student submissions for your assignments will appear here for feedback and grading.
+          </div>
+        )}
+        {!loading && submissions.length > 0 && filteredSubmissions.length === 0 && (
+          <div className="pg-empty-state">
+            <strong>No submissions match this filter</strong>
+            Switch filters to view all student submissions.
+          </div>
+        )}
+        {!loading && filteredSubmissions.length > 0 && (
+          <div className="table-responsive pg-table-wrap">
+            <table className="table align-middle mb-0">
+              <thead>
+                <tr>
+                  <th scope="col">Student</th>
+                  <th scope="col">Assignment</th>
+                  <th scope="col">Similarity</th>
+                  <th scope="col">Feedback status</th>
+                  <th scope="col">Marks / Grade</th>
+                  <th scope="col">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredSubmissions.slice(0, 12).map((sub) => {
+                  const feedbackStatus = getFeedbackStatusLabel(sub)
+                  const hasFeedback = feedbackStatus === 'Feedback Provided'
+                  const maxMarks = sub.assignment?.maxMarks ?? 100
+                  const gradeText = sub.feedbackDetails?.grade || sub.grade || ''
+
+                  return (
+                    <tr key={sub._id}>
+                      <td>
+                        <strong>{sub.student?.name || 'Student'}</strong>
+                        {sub.student?.email && (
+                          <div className="small text-muted">{sub.student.email}</div>
+                        )}
+                      </td>
+                      <td>
+                        <strong>{sub.assignment?.title || 'Assignment'}</strong>
+                        {sub.assignment?.course && (
+                          <div className="small text-muted">{sub.assignment.course}</div>
+                        )}
+                      </td>
+                      <td>
+                        <strong>{Number(sub.maxSimilarity ?? 0).toFixed(1)}%</strong>
+                      </td>
+                      <td>
+                        <span
+                          className={`pg-badge ${
+                            hasFeedback ? 'pg-badge--success' : 'pg-badge--warning'
+                          }`}
+                        >
+                          {feedbackStatus}
+                        </span>
+                      </td>
+                      <td>
+                        {sub.marks !== null && sub.marks !== undefined
+                          ? `${sub.marks} / ${maxMarks}`
+                          : 'Ungraded'}
+                        {gradeText ? ` (${gradeText})` : ''}
+                      </td>
+                      <td>
+                        <Link
+                          className="btn btn-sm btn-primary"
+                          to={`/submissions/${sub._id}`}
+                        >
+                          {hasFeedback ? 'Edit feedback' : 'Give feedback'}
+                        </Link>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
           </div>
         )}
       </section>

@@ -10,7 +10,7 @@ import {
   fetchSimilarityReport,
   getApiErrorMessage,
 } from '../services/api.js'
-import { filterPairsByThreshold } from '../utils/workflow.js'
+import { filterPairsByThreshold, getFeedbackStatusLabel } from '../utils/workflow.js'
 
 const PAGE_SIZE = 100
 
@@ -305,7 +305,8 @@ export default function SimilarityReport() {
                   <th scope="col">Words</th>
                   <th scope="col">Max similarity</th>
                   <th scope="col">Status</th>
-                  <th scope="col">Marks</th>
+                  <th scope="col">Feedback</th>
+                  <th scope="col">Marks / Grade</th>
                   <th scope="col">Action</th>
                 </tr>
               </thead>
@@ -313,6 +314,9 @@ export default function SimilarityReport() {
                 {submissions.map((sub) => {
                   const sim = Number(sub.maxSimilarity ?? 0)
                   const toneClass = sub.flagged ? 'is-danger' : sim >= 15 ? 'is-watch' : ''
+                  const feedbackStatus = getFeedbackStatusLabel(sub)
+                  const hasFeedback = feedbackStatus === 'Feedback Provided'
+                  const gradeText = sub.feedbackDetails?.grade || sub.grade || ''
 
                   return (
                     <tr key={sub._id}>
@@ -340,16 +344,26 @@ export default function SimilarityReport() {
                         </span>
                       </td>
                       <td>
+                        <span
+                          className={`pg-badge ${
+                            hasFeedback ? 'pg-badge--success' : 'pg-badge--warning'
+                          }`}
+                        >
+                          {feedbackStatus}
+                        </span>
+                      </td>
+                      <td>
                         {sub.marks !== null && sub.marks !== undefined
                           ? `${sub.marks} / ${maxMarks}`
                           : 'Ungraded'}
+                        {gradeText ? ` (${gradeText})` : ''}
                       </td>
                       <td>
                         <Link
                           className="btn btn-sm btn-primary"
                           to={`/submissions/${sub._id}`}
                         >
-                          Inspect &amp; grade
+                          {hasFeedback ? 'Edit feedback' : 'Give feedback'}
                         </Link>
                       </td>
                     </tr>

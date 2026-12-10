@@ -21,6 +21,7 @@ const Submission = require('./models/Submission');
 const Settings = require('./models/Settings');
 const SimilarityReport = require('./models/SimilarityReport');
 const SimilarityReportPair = require('./models/SimilarityReportPair');
+const Feedback = require('./models/Feedback');
 
 const {
   tokenize,
@@ -28,6 +29,17 @@ const {
   calculateJaccard,
   getPairwiseComparisons
 } = require('./services/similarityService');
+const {
+  createSubmission,
+  updateSubmission,
+  isDeadlinePassed,
+  DEADLINE_PASSED_MESSAGE
+} = require('./controllers/submissionController');
+const {
+  assertLocalDevelopmentSeedSafe,
+  getInstructorSeedConfig,
+  seedLocalInstructor
+} = require('./createInstructor');
 
 // Track all test records created during test execution for cleanup
 const createdUserIds = [];
@@ -394,13 +406,14 @@ async function runAllTests() {
     );
 
     // Create Assignment 1 (Instructor 1)
+    const futureAsg1Due = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
     const asg1 = await req('/assignments', {
       method: 'POST',
       body: JSON.stringify({
         title: `Algorithms Test ${runId}`,
         course: 'Computer Science',
         description: 'Explain sorting and search algorithms with time complexity.',
-        dueDate: '2026-11-30',
+        dueDate: futureAsg1Due,
         maxMarks: 50,
         minWords: 20
       })
@@ -413,13 +426,14 @@ async function runAllTests() {
     );
 
     // Create Temporary Assignment 2 for Deletion Testing
+    const futureTempDue = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString();
     const asgTemp = await req('/assignments', {
       method: 'POST',
       body: JSON.stringify({
         title: `Temp Assignment ${runId}`,
         course: 'Software Testing',
         description: 'To be deleted cleanly without submissions.',
-        dueDate: '2026-12-15',
+        dueDate: futureTempDue,
         maxMarks: 20
       })
     }, inst1Token);
@@ -1027,6 +1041,430 @@ async function runAllTests() {
     );
 
     // -----------------------------------------------------------------
+    // 17. STRICT DEADLINE VALIDATION
+    // -----------------------------------------------------------------
+    const deadlineText = 'Strict deadline validation ensures academic submissions close precisely when the server clock reaches the configured due date and time.';
+
+    // 17a. Submission before deadline: allowed
+    const beforeDeadlineIso = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+    const beforeAsg = await req('/assignments', {
+      method: 'POST',
+      body: JSON.stringify({
+        title: `Before Deadline Assignment ${runId}`,
+        course: 'Algorithms',
+        dueDate: beforeDeadlineIso,
+        maxMarks: 100,
+        minWords: 10
+      })
+    }, inst1Token);
+    const beforeAsgId = beforeAsg.body.data?._id;
+    if (beforeAsgId) createdAssignmentIds.push(beforeAsgId);
+
+    const subBeforeDeadline = await req('/submissions', {
+      method: 'POST',
+      body: JSON.stringify({
+        assignment: beforeAsgId,
+        filename: 'before_deadline.txt',
+        text: deadlineText
+      })
+    }, stuAToken);
+    const subBeforeDeadlineId = subBeforeDeadline.body.submission?._id;
+    if (subBeforeDeadlineId) createdSubmissionIds.push(subBeforeDeadlineId);
+    record('Deadline Validation', 'Submission before deadline is allowed (201)',
+      subBeforeDeadline.status === 201 &&
+      !!subBeforeDeadlineId &&
+      isDeadlinePassed(beforeDeadlineIso, new Date(beforeDeadlineIso).getTime() - 1) === false,
+      `status: ${subBeforeDeadline.status}`
+    );
+
+    // 17b. Submission after deadline: rejected (even if request includes spoofed client timestamp)
+    const pastDeadlineIso = new Date(Date.now() - 60 * 1000).toISOString();
+    const pastAsg = await req('/assignments', {
+      method: 'POST',
+      body: JSON.stringify({
+        title: `Past Deadline Assignment ${runId}`,
+        course: 'Algorithms',
+        dueDate: pastDeadlineIso,
+        maxMarks: 100,
+        minWords: 10
+      })
+    }, inst1Token);
+    const pastAsgId = pastAsg.body.data?._id;
+    if (pastAsgId) createdAssignmentIds.push(pastAsgId);
+
+    const subAfterDeadline = await req('/submissions', {
+      method: 'POST',
+      body: JSON.stringify({
+        assignment: pastAsgId,
+        filename: 'after_deadline.txt',
+        text: deadlineText,
+        submittedAt: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
+        currentTime: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
+      })
+    }, stuAToken);
+    if (subAfterDeadline.body.submission?._id) {
+      createdSubmissionIds.push(subAfterDeadline.body.submission._id);
+    }
+    record('Deadline Validation', 'Submission after deadline is rejected with HTTP 400 and ignores client clock fields',
+      subAfterDeadline.status === 400 &&
+      subAfterDeadline.body.success === false &&
+      subAfterDeadline.body.message === DEADLINE_PASSED_MESSAGE &&
+      isDeadlinePassed(pastDeadlineIso, new Date(pastDeadlineIso).getTime() + 1) === true,
+      `status: ${subAfterDeadline.status}, msg: "${subAfterDeadline.body.message}"`
+    );
+
+    // Updating an existing submission after the deadline closes is also rejected
+    await req(`/assignments/${beforeAsgId}`, {
+      method: 'PUT',
+      body: JSON.stringify({ dueDate: pastDeadlineIso })
+    }, inst1Token);
+    const editAfterDeadline = await req(`/submissions/${subBeforeDeadlineId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ text: `${deadlineText} edited after close.` })
+    }, stuAToken);
+    record('Deadline Validation', 'Submission update after deadline is rejected with HTTP 400',
+      editAfterDeadline.status === 400 &&
+      editAfterDeadline.body.success === false &&
+      editAfterDeadline.body.message === DEADLINE_PASSED_MESSAGE,
+      `status: ${editAfterDeadline.status}, msg: "${editAfterDeadline.body.message}"`
+    );
+
+    // 17c. Submission exactly at deadline: rejected
+    const exactDeadlineMs = new Date(pastDeadlineIso).getTime();
+    const createMockRes = () => {
+      const resObj = { statusCode: 200, body: null };
+      resObj.status = (code) => {
+        resObj.statusCode = code;
+        return resObj;
+      };
+      resObj.json = (payload) => {
+        resObj.body = payload;
+        return resObj;
+      };
+      return resObj;
+    };
+    const originalDateNow = Date.now;
+    let exactCreateRes;
+    let exactUpdateRes;
+    try {
+      Date.now = () => exactDeadlineMs;
+      exactCreateRes = createMockRes();
+      await createSubmission(
+        {
+          user: { id: regStuA.body.data.id, role: 'student' },
+          body: {
+            assignment: pastAsgId,
+            filename: 'exact_deadline.txt',
+            text: deadlineText
+          }
+        },
+        exactCreateRes
+      );
+      exactUpdateRes = createMockRes();
+      await updateSubmission(
+        {
+          params: { id: subBeforeDeadlineId },
+          user: { id: regStuA.body.data.id, role: 'student' },
+          body: {
+            text: `${deadlineText} exact deadline edit.`
+          }
+        },
+        exactUpdateRes
+      );
+    } finally {
+      Date.now = originalDateNow;
+    }
+    record('Deadline Validation', 'Submission and update exactly at deadline are rejected with HTTP 400',
+      isDeadlinePassed(pastDeadlineIso, exactDeadlineMs) === true &&
+      exactCreateRes.statusCode === 400 &&
+      exactCreateRes.body?.success === false &&
+      exactCreateRes.body?.message === DEADLINE_PASSED_MESSAGE &&
+      exactUpdateRes.statusCode === 400 &&
+      exactUpdateRes.body?.success === false &&
+      exactUpdateRes.body?.message === DEADLINE_PASSED_MESSAGE,
+      `createStatus: ${exactCreateRes.statusCode}, updateStatus: ${exactUpdateRes.statusCode}`
+    );
+
+    // 17d. Assignment without due date: existing behavior preserved
+    const noDueAsg = await req('/assignments', {
+      method: 'POST',
+      body: JSON.stringify({
+        title: `No Due Date Assignment ${runId}`,
+        course: 'Algorithms',
+        dueDate: null,
+        maxMarks: 100,
+        minWords: 10
+      })
+    }, inst1Token);
+    const noDueAsgId = noDueAsg.body.data?._id;
+    if (noDueAsgId) createdAssignmentIds.push(noDueAsgId);
+
+    const subNoDue = await req('/submissions', {
+      method: 'POST',
+      body: JSON.stringify({
+        assignment: noDueAsgId,
+        filename: 'no_due_date.txt',
+        text: deadlineText
+      })
+    }, stuAToken);
+    const subNoDueId = subNoDue.body.submission?._id;
+    if (subNoDueId) createdSubmissionIds.push(subNoDueId);
+    record('Deadline Validation', 'Assignment without due date preserves existing submission behavior (201)',
+      subNoDue.status === 201 &&
+      !!subNoDueId &&
+      isDeadlinePassed(null) === false &&
+      isDeadlinePassed(undefined) === false &&
+      isDeadlinePassed('') === false,
+      `status: ${subNoDue.status}, serverTimeProvided: ${!!noDueAsg.body.data}`
+    );
+
+    // Verify GET /api/assignments and GET /api/assignments/:id expose serverTime
+    const [asgListMeta, asgOneMeta] = await Promise.all([
+      req('/assignments', { method: 'GET' }, stuAToken),
+      req(`/assignments/${noDueAsgId}`, { method: 'GET' }, stuAToken)
+    ]);
+    record('Deadline Validation', 'Assignment endpoints expose valid serverTime for clock-skew-safe UI',
+      asgListMeta.status === 200 &&
+      !Number.isNaN(Date.parse(asgListMeta.body.serverTime)) &&
+      asgOneMeta.status === 200 &&
+      !Number.isNaN(Date.parse(asgOneMeta.body.serverTime)),
+      `listServerTime: ${asgListMeta.body.serverTime}`
+    );
+
+    // -----------------------------------------------------------------
+    // 18. INSTRUCTOR FEEDBACK SYSTEM
+    // -----------------------------------------------------------------
+    const unauthFbList = await req('/feedback/my', { method: 'GET' });
+    const unauthFbPut = await req(`/feedback/submission/${subNoDueId}`, {
+      method: 'PUT',
+      body: JSON.stringify({ writtenFeedback: 'Unauthenticated feedback' })
+    });
+    record('Feedback Auth Guard', 'Unauthenticated requests to feedback endpoints are blocked (401)',
+      unauthFbList.status === 401 && unauthFbPut.status === 401,
+      `listStatus: ${unauthFbList.status}, putStatus: ${unauthFbPut.status}`
+    );
+
+    // Initial feedback status is Pending Feedback
+    const initialFb = await req(`/feedback/submission/${subNoDueId}`, { method: 'GET' }, stuAToken);
+    record('Feedback Status', 'New submission reports Pending Feedback before instructor review',
+      initialFb.status === 200 &&
+      initialFb.body.feedbackStatus === 'Pending Feedback' &&
+      initialFb.body.feedback === null,
+      `status: ${initialFb.body.feedbackStatus}`
+    );
+
+    // Student cannot create/edit feedback via feedback API or overwrite via submission update
+    const stuPutFb = await req(`/feedback/submission/${subNoDueId}`, {
+      method: 'PUT',
+      body: JSON.stringify({ writtenFeedback: 'Student self-feedback attempt' })
+    }, stuAToken);
+    const stuOverwriteSub = await req(`/submissions/${subNoDueId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        filename: 'no_due_date_renamed.txt',
+        feedback: 'Spoofed instructor feedback',
+        feedbackStatus: 'Feedback Provided',
+        marks: 100
+      })
+    }, stuAToken);
+    const subAfterSpoof = await Submission.findById(subNoDueId).lean();
+    record('Feedback Role Barrier', 'Students cannot create feedback or overwrite feedback/marks via submission PATCH',
+      stuPutFb.status === 403 &&
+      stuOverwriteSub.status === 200 &&
+      !subAfterSpoof?.feedback &&
+      subAfterSpoof?.marks === null &&
+      subAfterSpoof?.feedbackStatus === 'Pending Feedback',
+      `putStatus: ${stuPutFb.status}, storedFeedback: "${subAfterSpoof?.feedback}"`
+    );
+
+    // Non-owning Instructor 2 blocked from reading or writing feedback
+    const crossInstGetFb = await req(`/feedback/submission/${subNoDueId}`, { method: 'GET' }, inst2Token);
+    const crossInstPutFb = await req(`/feedback/submission/${subNoDueId}`, {
+      method: 'PUT',
+      body: JSON.stringify({ writtenFeedback: 'Unauthorized instructor feedback' })
+    }, inst2Token);
+    record('Feedback Ownership', 'Non-owning Instructor blocked from reading or writing feedback (403)',
+      crossInstGetFb.status === 403 && crossInstPutFb.status === 403,
+      `getStatus: ${crossInstGetFb.status}, putStatus: ${crossInstPutFb.status}`
+    );
+
+    // Validation checks: required writtenFeedback and optional marks bounds
+    const blankFb = await req(`/feedback/submission/${subNoDueId}`, {
+      method: 'PUT',
+      body: JSON.stringify({ writtenFeedback: '   ', improvementSuggestions: 'Add citations' })
+    }, inst1Token);
+    const overMaxMarksFb = await req(`/feedback/submission/${subNoDueId}`, {
+      method: 'PUT',
+      body: JSON.stringify({ writtenFeedback: 'Good work', marks: 150 })
+    }, inst1Token);
+    record('Feedback Validation', 'Rejects blank writtenFeedback and out-of-range marks (400)',
+      blankFb.status === 400 && overMaxMarksFb.status === 400,
+      `blankStatus: ${blankFb.status}, marksStatus: ${overMaxMarksFb.status}`
+    );
+
+    // Owning instructor saves feedback WITHOUT marks or grade (optional marks/grade)
+    const createFbNoMarks = await req(`/feedback/submission/${subNoDueId}`, {
+      method: 'PUT',
+      body: JSON.stringify({
+        writtenFeedback: 'Clear problem framing and solid explanation of core concepts.',
+        improvementSuggestions: 'Include benchmark comparisons and cite primary sources.',
+        marks: null,
+        grade: ''
+      })
+    }, inst1Token);
+    const savedFbDoc1 = await Feedback.findOne({ submission: subNoDueId }).lean();
+    record('Feedback Persistence', 'Instructor saves written feedback and suggestions without marks/grade (201)',
+      createFbNoMarks.status === 201 &&
+      createFbNoMarks.body.feedback?.writtenFeedback === 'Clear problem framing and solid explanation of core concepts.' &&
+      createFbNoMarks.body.feedback?.improvementSuggestions === 'Include benchmark comparisons and cite primary sources.' &&
+      createFbNoMarks.body.feedback?.marks === null &&
+      createFbNoMarks.body.feedback?.status === 'Feedback Provided' &&
+      !!savedFbDoc1 &&
+      savedFbDoc1.marks === null,
+      `status: ${createFbNoMarks.status}, persistedId: ${savedFbDoc1?._id}`
+    );
+
+    // Owning instructor edits previously submitted feedback and adds optional marks & grade
+    const editFb = await req(`/feedback/submission/${subNoDueId}`, {
+      method: 'PUT',
+      body: JSON.stringify({
+        writtenFeedback: 'Updated review: strong reasoning and clean structure throughout.',
+        improvementSuggestions: 'Expand section 3 with edge-case complexity notes.',
+        marks: 92,
+        grade: 'A',
+        status: 'Approved'
+      })
+    }, inst1Token);
+    const fbCountForSub = await Feedback.countDocuments({ submission: subNoDueId });
+    const updatedFbDoc = await Feedback.findOne({ submission: subNoDueId }).lean();
+    record('Feedback Edit', 'Instructor edits existing feedback in place with optional marks and grade (200)',
+      editFb.status === 200 &&
+      fbCountForSub === 1 &&
+      updatedFbDoc?.writtenFeedback === 'Updated review: strong reasoning and clean structure throughout.' &&
+      updatedFbDoc?.improvementSuggestions === 'Expand section 3 with edge-case complexity notes.' &&
+      updatedFbDoc?.marks === 92 &&
+      updatedFbDoc?.grade === 'A' &&
+      !!updatedFbDoc?.editedAt &&
+      editFb.body.submission?.status === 'Approved' &&
+      editFb.body.submission?.feedbackStatus === 'Feedback Provided',
+      `status: ${editFb.status}, count: ${fbCountForSub}, marks: ${updatedFbDoc?.marks}, grade: ${updatedFbDoc?.grade}`
+    );
+
+    // Student privacy: Student B blocked from Student A feedback; Student A sees own feedback
+    const stuBReadStuAFb = await req(`/feedback/submission/${subNoDueId}`, { method: 'GET' }, stuBToken);
+    const stuBMyFb = await req('/feedback/my', { method: 'GET' }, stuBToken);
+    const stuAMyFb = await req('/feedback/my', { method: 'GET' }, stuAToken);
+    const stuAMySubs = await req('/submissions/my', { method: 'GET' }, stuAToken);
+    const stuASubDetail = await req(`/submissions/${subNoDueId}`, { method: 'GET' }, stuAToken);
+
+    const stuASubInMyList = (stuAMySubs.body.submissions || []).find(s => String(s._id) === String(subNoDueId));
+
+    record('Feedback Privacy & Student View', 'Student A sees own updated feedback while Student B cannot view it',
+      stuBReadStuAFb.status === 403 &&
+      stuBMyFb.status === 200 &&
+      !(stuBMyFb.body.feedbacks || []).some(f => String(f.submission?._id || f.submission) === String(subNoDueId)) &&
+      stuAMyFb.status === 200 &&
+      (stuAMyFb.body.feedbacks || []).some(
+        f => String(f.submission?._id || f.submission) === String(subNoDueId) &&
+          f.writtenFeedback === 'Updated review: strong reasoning and clean structure throughout.' &&
+          f.grade === 'A'
+      ) &&
+      stuASubInMyList?.feedbackStatus === 'Feedback Provided' &&
+      stuASubInMyList?.feedbackDetails?.improvementSuggestions === 'Expand section 3 with edge-case complexity notes.' &&
+      stuASubDetail.status === 200 &&
+      stuASubDetail.body.feedbackDetails?.marks === 92 &&
+      stuASubDetail.body.submission?.feedbackStatus === 'Feedback Provided',
+      `stuBGetStatus: ${stuBReadStuAFb.status}, stuAMyCount: ${stuAMyFb.body.feedbacks?.length}`
+    );
+
+    // -----------------------------------------------------------------
+    // 19. LOCAL INSTRUCTOR SETUP SCRIPT SAFETY GUARDS
+    // -----------------------------------------------------------------
+    const throwsWith = (fn) => {
+      try {
+        fn();
+        return false;
+      } catch (err) {
+        return true;
+      }
+    };
+
+    const blocksProdEnv = throwsWith(() =>
+      assertLocalDevelopmentSeedSafe({
+        NODE_ENV: 'production',
+        MONGODB_URI: 'mongodb://127.0.0.1:27017/plagiguard'
+      })
+    );
+    const blocksAtlasUri = throwsWith(() =>
+      assertLocalDevelopmentSeedSafe({
+        NODE_ENV: 'development',
+        MONGODB_URI: 'mongodb+srv://user:pass@cluster0.mongodb.net/plagiguard'
+      })
+    );
+    const blocksRemoteHost = throwsWith(() =>
+      assertLocalDevelopmentSeedSafe({
+        NODE_ENV: 'development',
+        MONGODB_URI: 'mongodb://db.remote.example:27017/plagiguard'
+      })
+    );
+    const blocksProdDbName = throwsWith(() =>
+      assertLocalDevelopmentSeedSafe({
+        NODE_ENV: 'development',
+        MONGODB_URI: 'mongodb://127.0.0.1:27017/plagiguard_prod'
+      })
+    );
+    const allowsLocalUri =
+      assertLocalDevelopmentSeedSafe({
+        NODE_ENV: 'development',
+        MONGODB_URI: 'mongodb://127.0.0.1:27017/plagiguard'
+      }).dbName === 'plagiguard';
+
+    record('Instructor Seed Guards', 'Blocks production/remote/Atlas environments and allows local mongodb:// URI',
+      blocksProdEnv && blocksAtlasUri && blocksRemoteHost && blocksProdDbName && allowsLocalUri,
+      `prod: ${blocksProdEnv}, atlas: ${blocksAtlasUri}, remote: ${blocksRemoteHost}, prodDb: ${blocksProdDbName}, local: ${allowsLocalUri}`
+    );
+
+    const blocksMissingEmail = throwsWith(() =>
+      getInstructorSeedConfig({ INSTRUCTOR_PASSWORD: 'ValidPassword123!' })
+    );
+    const blocksShortPass = throwsWith(() =>
+      getInstructorSeedConfig({
+        INSTRUCTOR_EMAIL: 'inst@plagiguard.local',
+        INSTRUCTOR_PASSWORD: 'short'
+      })
+    );
+    const validSeedCfg = getInstructorSeedConfig({
+      INSTRUCTOR_NAME: '  Ada Lovelace  ',
+      INSTRUCTOR_EMAIL: '  Ada@PlagiGuard.local ',
+      INSTRUCTOR_PASSWORD: 'ValidPassword123!'
+    });
+
+    let remoteWriteBlocked = false;
+    if (mongoose.connection.host && mongoose.connection.host.endsWith('.mongodb.net')) {
+      try {
+        await seedLocalInstructor({
+          NODE_ENV: 'development',
+          MONGODB_URI: 'mongodb://127.0.0.1:27017/plagiguard',
+          INSTRUCTOR_EMAIL: 'inst@plagiguard.local',
+          INSTRUCTOR_PASSWORD: 'ValidPassword123!'
+        });
+      } catch (err) {
+        remoteWriteBlocked = /non-local MongoDB host/i.test(err.message);
+      }
+    } else {
+      remoteWriteBlocked = true;
+    }
+
+    record('Instructor Seed Config', 'Validates env credentials without hardcoding and refuses non-local DB writes',
+      blocksMissingEmail &&
+      blocksShortPass &&
+      validSeedCfg.name === 'Ada Lovelace' &&
+      validSeedCfg.email === 'ada@plagiguard.local' &&
+      remoteWriteBlocked,
+      `missingEmail: ${blocksMissingEmail}, shortPass: ${blocksShortPass}, remoteBlocked: ${remoteWriteBlocked}`
+    );
+
+    // -----------------------------------------------------------------
     // SUMMARY
     // -----------------------------------------------------------------
     const total = results.length;
@@ -1055,6 +1493,7 @@ async function runAllTests() {
     ) {
       try {
         if (createdSubmissionIds.length > 0) {
+          await Feedback.deleteMany({ submission: { $in: createdSubmissionIds } });
           await Submission.deleteMany({ _id: { $in: createdSubmissionIds } });
         }
         if (createdAssignmentIds.length > 0) {

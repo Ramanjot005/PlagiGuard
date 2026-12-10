@@ -7,8 +7,15 @@ import { useAuth } from '../context/auth.js'
 import {
   fetchSubmissionDetail,
   getApiErrorMessage,
-  gradeSubmission,
+  getServerNowMs,
+  saveSubmissionFeedback,
 } from '../services/api.js'
+import {
+  buildFeedbackPayload,
+  DEADLINE_PASSED_MESSAGE,
+  getFeedbackStatusLabel,
+  isAssignmentDeadlinePassed,
+} from '../utils/workflow.js'
 
 const GRADING_STATUSES = [
   'graded',
@@ -27,11 +34,8 @@ function formatDate(value) {
     : date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 }
 
-function defaultGradeStatus(currentStatus) {
-  if (currentStatus && !['submitted', 'flagged'].includes(currentStatus)) {
-    return currentStatus
-  }
-  return 'graded'
+function defaultSubmissionStatus(currentStatus) {
+  return currentStatus || 'submitted'
 }
 
 export default function SubmissionDetail() {
@@ -41,9 +45,12 @@ export default function SubmissionDetail() {
 
   const [submission, setSubmission] = useState(null)
   const [analysis, setAnalysis] = useState(null)
+  const [feedbackDetails, setFeedbackDetails] = useState(null)
   const [marks, setMarks] = useState('')
-  const [feedback, setFeedback] = useState('')
-  const [status, setStatus] = useState('graded')
+  const [grade, setGrade] = useState('')
+  const [writtenFeedback, setWrittenFeedback] = useState('')
+  const [improvementSuggestions, setImprovementSuggestions] = useState('')
+  const [status, setStatus] = useState('submitted')
   const [loading, setLoading] = useState(true)
   const [loadedId, setLoadedId] = useState(null)
   const [saving, setSaving] = useState(false)
@@ -51,6 +58,7 @@ export default function SubmissionDetail() {
   const [gradeError, setGradeError] = useState('')
   const [gradeSuccess, setGradeSuccess] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
+  const [serverNowMs, setServerNowMs] = useState(() => getServerNowMs())
 
   const error = errorState?.id === id ? errorState.message : ''
 
@@ -58,12 +66,22 @@ export default function SubmissionDetail() {
     const controller = new AbortController()
 
     fetchSubmissionDetail(id, { signal: controller.signal })
-      .then(({ submission: sub, analysis: subAnalysis }) => {
+      .then(({ submission: sub, analysis: subAnalysis, feedbackDetails: fb }) => {
+        const resolvedFb = fb || sub.feedbackDetails || null
+        const resolvedMarks = resolvedFb?.marks ?? sub.marks
         setSubmission(sub)
         setAnalysis(subAnalysis)
-        setMarks(sub.marks !== null && sub.marks !== undefined ? String(sub.marks) : '')
-        setFeedback(sub.feedback || '')
-        setStatus(defaultGradeStatus(sub.status))
+        setFeedbackDetails(resolvedFb)
+        setServerNowMs(getServerNowMs())
+        setMarks(
+          resolvedMarks !== null && resolvedMarks !== undefined
+            ? String(resolvedMarks)
+            : '',
+        )
+        setGrade(resolvedFb?.grade ?? sub.grade ?? '')
+        setWrittenFeedback(resolvedFb?.writtenFeedback ?? sub.feedback ?? '')
+        setImprovementSuggestions(resolvedFb?.improvementSuggestions ?? '')
+        setStatus(defaultSubmissionStatus(sub.status))
         setLoadedId(id)
         setErrorState(null)
         setGradeError('')
@@ -81,20 +99,27 @@ export default function SubmissionDetail() {
     return () => controller.abort()
   }, [id, reloadKey])
 
-  async function handleGradeSubmit(event) {
+  async function handleFeedbackSubmit(event) {
     event.preventDefault()
     setGradeError('')
     setGradeSuccess('')
 
-    const maxMarks = submission?.assignment?.maxMarks ?? 100
-    const parsedMarks = marks === '' ? Number.NaN : Number(marks)
+    const cleanWritten = writtenFeedback.trim()
+    if (!cleanWritten) {
+      setGradeError('Written feedback is required.')
+      return
+    }
 
-    if (!Number.isFinite(parsedMarks) || parsedMarks < 0) {
+    const maxMarks = submission?.assignment?.maxMarks ?? 100
+    const hasMarks = marks !== '' && marks !== null && marks !== undefined
+    const parsedMarks = hasMarks ? Number(marks) : null
+
+    if (hasMarks && (!Number.isFinite(parsedMarks) || parsedMarks < 0)) {
       setGradeError('Marks must be a valid non-negative number.')
       return
     }
 
-    if (parsedMarks > maxMarks) {
+    if (hasMarks && parsedMarks > maxMarks) {
       setGradeError(`Marks cannot exceed maximum marks (${maxMarks}).`)
       return
     }
@@ -102,28 +127,33 @@ export default function SubmissionDetail() {
     setSaving(true)
 
     try {
-      const response = await gradeSubmission(id, {
-        marks: parsedMarks,
-        feedback: feedback.trim(),
+      const payload = buildFeedbackPayload({
+        writtenFeedback: cleanWritten,
+        improvementSuggestions,
+        marks: hasMarks ? parsedMarks : null,
+        grade,
         status,
       })
+      const response = await saveSubmissionFeedback(id, payload)
 
+      setFeedbackDetails(response.feedback)
       setSubmission((current) => ({
         ...current,
-        ...response.submission,
-        student: current?.student ?? response.submission.student,
-        assignment: current?.assignment ?? response.submission.assignment,
+        ...(response.submission || {}),
+        student: current?.student ?? response.submission?.student,
+        assignment: current?.assignment ?? response.submission?.assignment,
       }))
+      const savedMarks = response.feedback?.marks ?? response.submission?.marks
       setMarks(
-        response.submission.marks !== null && response.submission.marks !== undefined
-          ? String(response.submission.marks)
-          : String(parsedMarks),
+        savedMarks !== null && savedMarks !== undefined ? String(savedMarks) : '',
       )
-      setFeedback(response.submission.feedback ?? feedback.trim())
-      setStatus(response.submission.status || status)
-      setGradeSuccess(response.message || 'Marks and feedback saved successfully.')
+      setGrade(response.feedback?.grade ?? '')
+      setWrittenFeedback(response.feedback?.writtenFeedback ?? cleanWritten)
+      setImprovementSuggestions(response.feedback?.improvementSuggestions ?? '')
+      setStatus(response.submission?.status || status)
+      setGradeSuccess(response.message || 'Feedback saved successfully.')
     } catch (requestError) {
-      setGradeError(getApiErrorMessage(requestError, 'Unable to save marks and feedback.'))
+      setGradeError(getApiErrorMessage(requestError, 'Unable to save submission feedback.'))
     } finally {
       setSaving(false)
     }
@@ -164,6 +194,18 @@ export default function SubmissionDetail() {
   const topMatch = analysis?.topMatch ?? submission.topMatch ?? null
   const topMatchSubmissionId = topMatch?.submission?._id || topMatch?.submission || null
   const isGraded = submission.marks !== null && submission.marks !== undefined
+  const deadlinePassed = isAssignmentDeadlinePassed(submission.assignment?.dueDate, serverNowMs)
+  const feedbackStatus = getFeedbackStatusLabel(submission, feedbackDetails)
+  const hasFeedback = feedbackStatus === 'Feedback Provided'
+  const displayedWrittenFeedback =
+    feedbackDetails?.writtenFeedback || submission.feedback || ''
+  const displayedSuggestions = feedbackDetails?.improvementSuggestions || ''
+  const displayedGrade = feedbackDetails?.grade || submission.grade || ''
+  const feedbackTimestamp =
+    feedbackDetails?.editedAt ||
+    feedbackDetails?.updatedAt ||
+    submission.feedbackUpdatedAt ||
+    submission.markedAt
 
   const backPath = isInstructor
     ? assignmentId
@@ -327,39 +369,97 @@ export default function SubmissionDetail() {
           <div className="pg-section-heading">
             <div>
               <span className="pg-eyebrow">Instructor review</span>
-              <h2>{isInstructor ? 'Evaluation & grading' : 'Marks & instructor feedback'}</h2>
+              <h2>{isInstructor ? 'Feedback & evaluation' : 'Instructor feedback & marks'}</h2>
               <p>
                 {isInstructor
-                  ? `Assign marks (0–${maxMarks}), review status, and feedback for this student.`
-                  : 'Review marks and feedback recorded by your instructor.'}
+                  ? `Provide written feedback, improvement suggestions, and optional marks (0–${maxMarks}) or grade.`
+                  : 'Review feedback, improvement suggestions, and marks recorded by your instructor.'}
               </p>
             </div>
+            <span
+              className={`pg-badge ${
+                hasFeedback ? 'pg-badge--success' : 'pg-badge--warning'
+              }`}
+            >
+              {feedbackStatus}
+            </span>
           </div>
 
           {isInstructor ? (
             <>
+              {feedbackTimestamp && (
+                <p className="small text-muted mb-3">
+                  {feedbackDetails?.editedAt ? 'Last edited' : 'Submitted'}:{' '}
+                  <strong>{formatDate(feedbackTimestamp)}</strong>
+                </p>
+              )}
               {gradeError && <ErrorMessage error={gradeError} />}
               {gradeSuccess && (
                 <div className="alert alert-success" role="status">
                   {gradeSuccess}
                 </div>
               )}
-              <form onSubmit={handleGradeSubmit} noValidate>
+              <form onSubmit={handleFeedbackSubmit} noValidate>
                 <div className="mb-3">
-                  <label className="form-label" htmlFor="grade-marks">
-                    Marks (0 – {maxMarks})
+                  <label className="form-label" htmlFor="grade-feedback">
+                    Written feedback (required)
                   </label>
-                  <input
+                  <textarea
                     className="form-control"
-                    id="grade-marks"
-                    max={maxMarks}
-                    min={0}
-                    onChange={(event) => setMarks(event.target.value)}
+                    id="grade-feedback"
+                    onChange={(event) => setWrittenFeedback(event.target.value)}
+                    placeholder="Write constructive feedback for the student..."
                     required
-                    step="any"
-                    type="number"
-                    value={marks}
+                    rows={4}
+                    value={writtenFeedback}
                   />
+                </div>
+
+                <div className="mb-3">
+                  <label className="form-label" htmlFor="feedback-suggestions">
+                    Improvement suggestions
+                  </label>
+                  <textarea
+                    className="form-control"
+                    id="feedback-suggestions"
+                    onChange={(event) => setImprovementSuggestions(event.target.value)}
+                    placeholder="Suggest specific improvements, citations, or revisions..."
+                    rows={3}
+                    value={improvementSuggestions}
+                  />
+                </div>
+
+                <div className="row g-3 mb-3">
+                  <div className="col-sm-6">
+                    <label className="form-label" htmlFor="grade-marks">
+                      Marks (optional, 0 – {maxMarks})
+                    </label>
+                    <input
+                      className="form-control"
+                      id="grade-marks"
+                      max={maxMarks}
+                      min={0}
+                      onChange={(event) => setMarks(event.target.value)}
+                      placeholder="Leave blank if ungraded"
+                      step="any"
+                      type="number"
+                      value={marks}
+                    />
+                  </div>
+                  <div className="col-sm-6">
+                    <label className="form-label" htmlFor="feedback-grade">
+                      Grade (optional)
+                    </label>
+                    <input
+                      className="form-control"
+                      id="feedback-grade"
+                      maxLength={30}
+                      onChange={(event) => setGrade(event.target.value)}
+                      placeholder="e.g. A, B+, Pass"
+                      type="text"
+                      value={grade}
+                    />
+                  </div>
                 </div>
 
                 <div className="mb-3">
@@ -380,49 +480,72 @@ export default function SubmissionDetail() {
                   </select>
                 </div>
 
-                <div className="mb-3">
-                  <label className="form-label" htmlFor="grade-feedback">
-                    Feedback
-                  </label>
-                  <textarea
-                    className="form-control"
-                    id="grade-feedback"
-                    onChange={(event) => setFeedback(event.target.value)}
-                    placeholder="Write constructive feedback for the student..."
-                    rows={5}
-                    value={feedback}
-                  />
-                </div>
-
                 <button className="btn btn-primary w-100" disabled={saving} type="submit">
-                  {saving ? 'Saving marks...' : 'Save marks & feedback'}
+                  {saving
+                    ? 'Saving feedback...'
+                    : hasFeedback
+                      ? 'Update feedback'
+                      : 'Submit feedback'}
                 </button>
               </form>
             </>
           ) : (
             <div>
-              <div className="pg-result-box mb-3" style={{ gridTemplateColumns: '1fr 1fr' }}>
+              <div
+                className="pg-result-box mb-3"
+                style={{ gridTemplateColumns: displayedGrade ? '1fr 1fr 1fr' : '1fr 1fr' }}
+              >
                 <div>
                   <small>Marks</small>
-                  <strong>{isGraded ? `${submission.marks} / ${maxMarks}` : 'Not graded yet'}</strong>
+                  <strong>{isGraded ? `${submission.marks} / ${maxMarks}` : 'Not assigned'}</strong>
                 </div>
+                {displayedGrade && (
+                  <div>
+                    <small>Grade</small>
+                    <strong>{displayedGrade}</strong>
+                  </div>
+                )}
                 <div>
                   <small>Status</small>
                   <strong>{submission.status || (flagged ? 'Flagged' : 'Submitted')}</strong>
                 </div>
               </div>
-              <div className="pg-settings-note">
+              <div className="pg-settings-note mb-3">
                 <span>✦</span>
                 <div>
-                  <strong>Instructor feedback</strong>
-                  <p>{submission.feedback || 'No feedback recorded yet.'}</p>
+                  <strong>Written feedback</strong>
+                  <p>{displayedWrittenFeedback || 'Your instructor has not provided feedback yet.'}</p>
+                  {feedbackTimestamp && (
+                    <small className="text-muted d-block mt-1">
+                      {feedbackDetails?.instructor?.name
+                        ? `By ${feedbackDetails.instructor.name} · `
+                        : ''}
+                      {feedbackDetails?.editedAt ? 'Updated ' : 'Provided '}
+                      {formatDate(feedbackTimestamp)}
+                    </small>
+                  )}
                 </div>
               </div>
+              {displayedSuggestions && (
+                <div className="pg-settings-note">
+                  <span>↗</span>
+                  <div>
+                    <strong>Improvement suggestions</strong>
+                    <p>{displayedSuggestions}</p>
+                  </div>
+                </div>
+              )}
               {!isGraded && assignmentId && (
                 <div className="mt-3">
-                  <Link className="btn btn-primary w-100" to={`/submit/${assignmentId}`}>
-                    Submit new version
-                  </Link>
+                  {deadlinePassed ? (
+                    <p className="text-danger small mb-0" role="status">
+                      {DEADLINE_PASSED_MESSAGE}
+                    </p>
+                  ) : (
+                    <Link className="btn btn-primary w-100" to={`/submit/${assignmentId}`}>
+                      Submit new version
+                    </Link>
+                  )}
                 </div>
               )}
             </div>

@@ -68,6 +68,7 @@ router.get("/:id", protect, async (req, res) => {
 
     return res.status(200).json({
       success: true,
+      serverTime: new Date().toISOString(),
       assignment
     });
   } catch (error) {
