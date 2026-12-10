@@ -14,6 +14,7 @@ export default function Assignments() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
+  const [nowMs] = useState(() => Date.now())
 
   useEffect(() => {
     const controller = new AbortController()
@@ -57,6 +58,12 @@ export default function Assignments() {
     setError('')
     setLoading(true)
     setReloadKey((key) => key + 1)
+  }
+
+  function isPastDue(dueDate) {
+    if (!dueDate) return false
+    const deadline = new Date(dueDate)
+    return !Number.isNaN(deadline.getTime()) && deadline.getTime() < nowMs
   }
 
   return (
@@ -113,6 +120,7 @@ export default function Assignments() {
           {filteredAssignments.map((assignment) => {
             const submission = submissionsByAssignment.get(assignment._id)
             const isInstructor = user.role === 'instructor'
+            const pastDue = isPastDue(assignment.dueDate)
 
             return (
               <AssignmentCard
@@ -122,7 +130,9 @@ export default function Assignments() {
                     ? 'View similarity report'
                     : submission
                       ? 'View submission'
-                      : 'Submit assignment'
+                      : pastDue
+                        ? 'Submit late'
+                        : 'Submit assignment'
                 }
                 actionTo={
                   isInstructor
