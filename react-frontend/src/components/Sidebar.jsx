@@ -4,7 +4,6 @@ import PgIcon from './PgIcon.jsx'
 const LINKS_BY_ROLE = {
   student: [
     { to: '/student', label: 'Overview', icon: 'home', end: true },
-    { to: '/assignments', label: 'Assignments', icon: 'assignments' },
     { to: '/profile', label: 'Profile', icon: 'user' },
   ],
   instructor: [

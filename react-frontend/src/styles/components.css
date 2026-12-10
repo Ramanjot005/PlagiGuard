@@ -100,14 +100,23 @@
 }
 
 .pg-sidebar__link:hover {
-  color: var(--sidebar-text);
-  background: rgba(255, 255, 255, 0.06);
+  color: #ffffff;
+  background: rgba(49, 87, 213, 0.18);
 }
 
 .pg-sidebar__link.is-active {
   color: #ffffff;
   background: var(--primary);
   font-weight: 600;
+}
+
+.pg-sidebar__link.is-active:hover {
+  background: var(--primary-hover);
+}
+
+.pg-sidebar__link:focus-visible {
+  outline: 2px solid #93c5fd;
+  outline-offset: 2px;
 }
 
 .pg-sidebar__icon {
@@ -1001,22 +1010,16 @@
 @media (max-width: 900px) {
   .pg-sidebar {
     position: static;
+    width: 256px;
+    max-width: 100%;
     height: auto;
     border-right: 0;
     border-bottom: 1px solid var(--sidebar-border);
-    padding: 0.7rem 0.9rem;
-  }
-
-  .pg-sidebar__profile,
-  .pg-sidebar__eyebrow,
-  .pg-sidebar__card {
-    display: none;
+    padding: 1.25rem 0.9rem 1.5rem;
   }
 
   .pg-sidebar__nav {
-    flex-direction: row;
-    overflow-x: auto;
-    gap: 0.4rem;
+    flex-direction: column;
   }
 
   .pg-sidebar__link {
